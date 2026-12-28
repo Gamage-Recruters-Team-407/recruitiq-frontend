@@ -1,26 +1,20 @@
 @import "tailwindcss";
+@import "../styles/tokens.css";
+@import "../styles/typography.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@source inline("bg-{primary,secondary,accent,ai,background,surface,surface-secondary,success,warning,error,info} hover:bg-primary-hover text-{foreground,secondary-foreground,muted,inverse,success-text,warning-text,error-text,info-text,ai-text} border-border");
+@source inline("type-{display,h1,h2,h3,h4,page-title,section-title,body-lg,body,body-sm,label,caption,helper,error} duration-{fast,normal,slow}");
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  body {
+    color-scheme: light;
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-geist-sans), sans-serif;
   }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
