@@ -8,8 +8,8 @@ export const metadata = { title: "Find jobs | RecruitIQ" };
 
 export default function JobsPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-8 md:px-8 md:py-12">
-      <header className="mb-6 space-y-3">
+    <main className="mx-auto w-full max-w-7xl px-4 py-4 md:px-8">
+      <header className="mb-3">
         <Link
           href="/"
           aria-label="RecruitIQ home"
@@ -24,8 +24,6 @@ export default function JobsPage() {
             className="h-auto w-38.5"
           />
         </Link>
-
-        <h1 className="type-page-title">Find jobs in Sri Lanka</h1>
       </header>
 
       <JobListing jobs={getPublishedJobs()} />
