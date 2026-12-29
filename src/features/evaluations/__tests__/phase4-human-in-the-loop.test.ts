@@ -17,7 +17,7 @@ describe("DEV-16 Frontend Phase 4: Human-in-the-loop overrides, questions & hist
   it("appends multiple overrides to history without ever mutating the AI baseline (BR-016)", async () => {
     const first = await submitEvaluationOverride("eval-c1042", {
       override_rating: "GOOD_FIT",
-      reason_code: "DOMAIN_NUANCE_MISSED",
+      reason_code: "DOMAIN_NUANCE_MISSED_BY_AI",
       commentary: "First review note.",
     });
     const second = await submitEvaluationOverride("eval-c1042", {
@@ -75,7 +75,7 @@ describe("DEV-16 Frontend Phase 4: Human-in-the-loop overrides, questions & hist
           "eval-c1042",
           {
             override_rating: "GOOD_FIT",
-            reason_code: "DOMAIN_NUANCE_MISSED",
+            reason_code: "DOMAIN_NUANCE_MISSED_BY_AI",
           },
           interviewer,
         ),
@@ -106,7 +106,7 @@ describe("DEV-16 Frontend Phase 4: Human-in-the-loop overrides, questions & hist
           "eval-c1042",
           {
             override_rating: "HOLD",
-            reason_code: "CV_OVERSTATED_SKILL",
+            reason_code: "CV_OVERSTATED_ACTUAL_SKILL",
           },
           superAdmin,
         ),
