@@ -6,8 +6,14 @@ export function getEvaluationApiMode(): EvaluationApiMode {
 }
 
 export function getApiBaseUrl(): string {
+  const configured =
+    process.env.NEXT_PUBLIC_API_BASE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_API_URL?.trim();
+  return (configured || "http://localhost:5000/api").replace(/\/+$/, "");
+}
+
+export function getDefaultTenantId(): string {
   return (
-    process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "") ||
-    "http://127.0.0.1:5000/api"
+    process.env.NEXT_PUBLIC_DEFAULT_TENANT_ID?.trim() || "tenant-acme-001"
   );
 }
