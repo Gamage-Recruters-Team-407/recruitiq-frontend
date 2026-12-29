@@ -1,5 +1,6 @@
 import { Clock, Cpu, FileCode2, GitBranch, Shield } from "lucide-react";
 import type { CandidateEvaluation } from "../../types";
+import { formatDisplayDateTime } from "../../utils";
 
 export function VersionLabels({
   evaluation,
@@ -15,13 +16,7 @@ export function VersionLabels({
     | "created_at"
   >;
 }) {
-  const formattedDate = new Date(evaluation.created_at).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const formattedDate = formatDisplayDateTime(evaluation.created_at);
 
   return (
     <dl
