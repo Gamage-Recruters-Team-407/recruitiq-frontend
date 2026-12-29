@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { EyeOff, RefreshCw } from "lucide-react";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   ErrorState,
@@ -27,9 +26,8 @@ import {
   parseRankingSearchParams,
   serializeRankingFilters,
 } from "../../utils";
-import { BlindModeBanner } from "../blind/CandidateLabel";
 import { AdvisoryDisclaimer } from "../common/AdvisoryDisclaimer";
-import { DevRoleSwitcher } from "../common/DevRoleSwitcher";
+import { EvaluationShell } from "../common/EvaluationShell";
 import { FilterBar } from "./FilterBar";
 import { LeaderboardTable } from "./LeaderboardTable";
 import { OutdatedBadge } from "./OutdatedBadge";
@@ -41,6 +39,9 @@ const PAGE_SIZE_OPTIONS = [
   { value: 100, label: "100 / page" },
 ] as const;
 
+/**
+ * Figma Frame 430:466 ("04 — AI Candidate-Job Matching & Ranking Leaderboard") wrapped in EvaluationShell.
+ */
 export function LeaderboardClient({ jobId }: { jobId: string }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -67,7 +68,7 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
   }>({ key: "", data: null, error: null });
 
   const loading = result.key !== requestKey;
-  const data = result.key === requestKey ? result.data : result.data;
+  const data = result.data;
   const error = result.key === requestKey ? result.error : null;
 
   const updateUrlFilters = useCallback(
@@ -137,10 +138,46 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
     }
   };
 
+  const subtitle = data
+    ? `${data.job_title} (Req v${data.requirement_version}) · Weights: Skills ${data.scoring_weights.skills}% · Exp ${data.scoring_weights.experience}% · Domain ${data.scoring_weights.domain}% · Edu ${data.scoring_weights.education}%`
+    : "Loading requisition policy & scoring weights…";
+
+  const headerRight = data ? (
+    <>
+      {data.blind_mode_active && (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-3 py-1.5 text-xs font-semibold text-[#1D4ED8]">
+          <EyeOff aria-hidden className="h-3.5 w-3.5" />
+          Blind Screening: ON
+        </span>
+      )}
+      {data.outdated_benchmark_count > 0 && (
+        <OutdatedBadge count={data.outdated_benchmark_count} />
+      )}
+      {capabilities.can_rescore && (
+        <Button
+          size="sm"
+          variant="outline"
+          leftIcon={<RefreshCw />}
+          onClick={() => setRescoreOpen(true)}
+        >
+          Re-Score Active
+        </Button>
+      )}
+      <Link
+        href="/recruiter/evaluations/blind-screening"
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#14B8A6] px-3.5 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#0D9488] hover:text-white"
+      >
+        Blind Queue →
+      </Link>
+    </>
+  ) : null;
+
   if (error) {
     return (
-      <div className="mx-auto max-w-6xl space-y-6 p-6">
-        <DevRoleSwitcher />
+      <EvaluationShell
+        title="AI Candidate Matching & Ranked Leaderboard"
+        subtitle="Explainable candidate ranking"
+      >
         <ErrorState
           title={
             error.status === 403
@@ -153,10 +190,10 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
           action={
             <div className="flex flex-wrap gap-2">
               <Link
-                href="/recruiter/rankings"
+                href="/recruiter/dashboard"
                 className="rq-focus inline-flex items-center rounded-md border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground hover:bg-surface-secondary"
               >
-                Back to Candidate Rankings
+                Back to Dashboard
               </Link>
               {error.status >= 500 && (
                 <Button onClick={() => setReloadTick((n) => n + 1)}>
@@ -166,7 +203,7 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
             </div>
           }
         />
-      </div>
+      </EvaluationShell>
     );
   }
 
@@ -177,70 +214,11 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
     : 0;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 p-6">
-      <DevRoleSwitcher />
-
-      {/* Breadcrumb & Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div className="space-y-2">
-          <Link
-            href="/recruiter/rankings"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-foreground"
-          >
-            <ArrowLeft aria-hidden className="h-4 w-4" />
-            Candidate Rankings
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-              {data?.job_title ?? "Loading requisition…"}
-            </h1>
-            {data && (
-              <Badge variant="neutral">Req v{data.requirement_version}</Badge>
-            )}
-            {data && data.outdated_benchmark_count > 0 && (
-              <OutdatedBadge count={data.outdated_benchmark_count} />
-            )}
-          </div>
-
-          {data && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
-              <span>
-                {data.department} · {data.location}
-              </span>
-              <span className="tabular-nums">
-                Weights: Skills {data.scoring_weights.skills}% · Experience{" "}
-                {data.scoring_weights.experience}% · Domain{" "}
-                {data.scoring_weights.domain}% · Education{" "}
-                {data.scoring_weights.education}%
-              </span>
-            </div>
-          )}
-
-          {data && (
-            <div className="pt-1">
-              <BlindModeBanner
-                active={data.blind_mode_active}
-                unmaskStage={data.unmask_stage}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Explicit Re-score action (Recruiter only, BR-008) */}
-        {capabilities.can_rescore && data && (
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              variant="outline"
-              leftIcon={<RefreshCw />}
-              onClick={() => setRescoreOpen(true)}
-            >
-              Re-score applicants
-            </Button>
-          </div>
-        )}
-      </div>
-
+    <EvaluationShell
+      title="AI Candidate Matching & Ranked Leaderboard"
+      subtitle={subtitle}
+      headerRight={headerRight}
+    >
       <AdvisoryDisclaimer />
 
       <FilterBar
@@ -252,20 +230,20 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
       <LeaderboardTable
         rows={data?.items ?? []}
         blindModeActive={data?.blind_mode_active ?? true}
+        canOverride={capabilities.can_override}
         loading={loading}
         onResetFilters={resetFilters}
       />
 
-      {/* Server-side Pagination Footer */}
       {data && data.total_count > 0 && (
-        <div className="flex flex-col items-center justify-between gap-4 rounded-card border border-border bg-surface px-4 py-3 sm:flex-row">
-          <p className="text-sm tabular-nums text-muted">
-            Showing <strong className="text-foreground">{startIdx}</strong>–
-            <strong className="text-foreground">{endIdx}</strong> of{" "}
-            <strong className="text-foreground">
+        <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-white px-5 py-3.5 shadow-xs sm:flex-row">
+          <p className="text-xs tabular-nums text-[#64748B]">
+            Showing <strong className="text-[#0F172A]">{startIdx}</strong>–
+            <strong className="text-[#0F172A]">{endIdx}</strong> of{" "}
+            <strong className="text-[#0F172A]">
               {data.total_count.toLocaleString()}
             </strong>{" "}
-            applicants
+            applicants · Advisory Shortlist Target: ≥ 75%
           </p>
 
           <div className="flex flex-wrap items-center gap-4">
@@ -292,7 +270,6 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
         </div>
       )}
 
-      {/* Re-score Confirmation Modal (BR-008) */}
       <ConfirmDialog
         open={rescoreOpen}
         onClose={() => setRescoreOpen(false)}
@@ -308,10 +285,10 @@ export function LeaderboardClient({ jobId }: { jobId: string }) {
           <strong className="text-foreground">
             Requirement v{data?.requirement_version}
           </strong>
-          . Previous AI evaluations and human overrides will remain preserved in
-          the immutable history.
+          . Previous AI evaluations and human overrides remain preserved in the
+          immutable history.
         </p>
       </ConfirmDialog>
-    </div>
+    </EvaluationShell>
   );
 }
