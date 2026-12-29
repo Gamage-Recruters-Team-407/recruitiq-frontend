@@ -117,3 +117,9 @@ const jobs: Job[] = [
 export function getPublishedJobs() {
   return jobs.filter((job) => job.status === "published");
 }
+
+export function getPublishedJobById(id: string, source: readonly Job[] = jobs) {
+  if (!id.trim()) return undefined;
+
+  return source.find((job) => job.id === id && job.status === "published");
+}

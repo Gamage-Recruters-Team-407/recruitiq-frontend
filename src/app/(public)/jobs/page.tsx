@@ -21,7 +21,7 @@ export default function JobsPage() {
             width={2172}
             height={724}
             sizes="154px"
-            className="h-auto w-[154px]"
+            className="h-auto w-38.5"
           />
         </Link>
 
