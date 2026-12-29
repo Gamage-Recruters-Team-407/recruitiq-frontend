@@ -12,13 +12,26 @@ export const ReasonCodeSchema = z.object({
   code: z.string().min(1),
   label: z.string().min(1),
   description: z.string().min(1),
+  requires_commentary: z.boolean().optional(),
+  active: z.boolean().optional(),
 });
 export type ReasonCode = z.infer<typeof ReasonCodeSchema>;
 
-export const ReasonCodesResponseSchema = z.object({
-  reason_codes: z.array(ReasonCodeSchema).min(1),
-});
+export const ReasonCodesResponseSchema = z.union([
+  z.object({
+    version: z.string().min(1).optional(),
+    items: z.array(ReasonCodeSchema).min(1),
+  }),
+  z.object({
+    version: z.string().min(1).optional(),
+    reason_codes: z.array(ReasonCodeSchema).min(1),
+  }),
+]);
 export type ReasonCodesResponse = z.infer<typeof ReasonCodesResponseSchema>;
+
+export function extractReasonCodes(response: ReasonCodesResponse): ReasonCode[] {
+  return "items" in response ? response.items : response.reason_codes;
+}
 
 export const OverrideRequestSchema = z.object({
   override_rating: OverrideRatingSchema,
