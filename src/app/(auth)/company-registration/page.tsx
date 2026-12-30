@@ -1,9 +1,12 @@
-export default function Page() {
-  return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        company registration
-      </h1>
-    </main>
-  );
+import type { Metadata } from "next";
+import { CompanyRegistrationView } from "@/features/companies/components/CompanyRegistrationView";
+
+export const metadata: Metadata = {
+  title: "Register Your Company | RecruitIQ",
+  description:
+    "Create your corporate workspace on RecruitIQ for AI-powered recruitment and structured hiring.",
+};
+
+export default function CompanyRegistrationPage() {
+  return <CompanyRegistrationView />;
 }
