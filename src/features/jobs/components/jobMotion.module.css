@@ -1,0 +1,28 @@
+/* Scoped DEV-13 motion; shared RecruitIQ colour tokens remain authoritative. */
+@keyframes enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes dropdown {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ring {
+  from { stroke-dashoffset: 100; }
+}
+@keyframes fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes pop {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+.enter { animation: enter 260ms ease-out backwards; }
+.dropdown { animation: dropdown 180ms ease-out; }
+.ring { animation: ring 650ms cubic-bezier(.22,1,.36,1); }
+.fill { transform-origin: left; animation: fill 500ms ease-out; }
+.pop { animation: pop 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .enter, .dropdown, .ring, .fill, .pop { animation: none; }
+}

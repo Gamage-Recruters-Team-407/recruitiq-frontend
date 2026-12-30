@@ -9,6 +9,7 @@ import {
   type Facet,
   type Selection,
 } from "../utils/filterJobs";
+import motion from "./jobMotion.module.css";
 
 type Props = {
   jobs: Job[];
@@ -20,7 +21,7 @@ type Props = {
 
 export function JobFilters(props: Props) {
   return (
-    <Card className="flex flex-wrap items-center gap-2 rounded-lg p-3 shadow-none">
+    <Card className="relative z-30 flex flex-wrap items-center gap-2 rounded-xl p-3 shadow-sm">
       <ListFilter
         aria-hidden
         size={18}
@@ -98,7 +99,7 @@ function Filter({
         type="button"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        className="rq-focus flex min-h-9 w-full cursor-pointer items-center justify-between gap-1 rounded-md border border-primary/25 bg-primary/5 px-2 text-xs text-secondary-foreground hover:border-primary aria-expanded:border-primary"
+        className={`rq-focus flex min-h-10 w-full cursor-pointer items-center justify-between gap-1 rounded-lg border px-2 text-xs text-secondary-foreground hover:border-primary aria-expanded:border-primary motion-safe:transition-colors motion-safe:duration-fast ${selected.length ? "border-primary/50 bg-primary/10" : "border-primary/25 bg-primary/5"}`}
         onClick={() => {
           setDraft(open ? null : selected);
         }}
@@ -114,7 +115,7 @@ function Filter({
         <ChevronDown
           aria-hidden
           size={14}
-          className={`shrink-0 transition-transform ${
+          className={`shrink-0 motion-safe:transition-transform motion-safe:duration-fast ${
             open ? "rotate-180" : ""
           }`}
         />
@@ -125,7 +126,7 @@ function Filter({
       {draft && (
         <div
           id={id}
-          className="absolute left-0 top-full z-20 mt-1.5 max-h-[65vh] w-full overflow-y-auto rounded-lg border border-border bg-surface p-2 shadow-dropdown"
+          className={`absolute left-0 top-full z-20 mt-1.5 max-h-[65vh] w-full overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-dropdown ${motion.dropdown}`}
         >
           <fieldset className="min-w-0">
             <legend className="sr-only">
@@ -150,7 +151,7 @@ function Filter({
               return (
   <label
     key={value}
-    className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-2 text-xs text-secondary-foreground transition-colors hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary has-checked:bg-primary/10"
+    className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-2 text-xs text-secondary-foreground motion-safe:transition-colors motion-safe:duration-fast hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary has-checked:bg-primary/10"
   >
     <input
       type="checkbox"

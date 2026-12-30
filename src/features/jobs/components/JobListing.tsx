@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Bookmark, List, MapPin } from "lucide-react";
+import { Bookmark, List, MapPin, X } from "lucide-react";
 import { Button, Card, EmptyState, Input, Pagination, SearchInput, Select } from "@/components/ui";
 import { demo, demoScore } from "../services/demoCandidate";
 import type { Job } from "../types/job";
 import {
-  filterJobs, initialFilters, refineJobs, sortJobs, sortLabels, type Order, type Selection,
+  facets, filterJobs, initialFilters, refineJobs, sortJobs, sortLabels, type Facet, type Order, type Selection,
 } from "../utils/filterJobs";
 import { JobCard } from "./JobCard";
 import { useSavedJobs } from "../hooks/useSavedJobs";
 import { JobFilters } from "./JobFilters";
 import { Recommendations } from "./Recommendations";
+import motion from "./jobMotion.module.css";
 
 const pageSize = 5;
 const empty = { keyword: "", location: "" };
@@ -43,6 +44,16 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
   const current = Math.min(page, totalPages || 1);
   const start = (current - 1) * pageSize;
 
+  const activeFilters = (Object.keys(facets) as Facet[]).flatMap((field) =>
+    (filters[field] ?? []).map((value) => ({ field, value }))
+  );
+
+  function clearSearch() {
+    setDraft(empty);
+    setQuery(empty);
+    setPage(1);
+  }
+
   function reset(next: typeof view = "all") {
     setView(next);
     setQuery(empty);
@@ -53,19 +64,19 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
   }
 
   return (
-    <div className="space-y-4 pb-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-5 pb-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
         <div>
           <nav aria-label="Breadcrumb" className="type-body-sm text-secondary-foreground">
             <Link href="/" className="rq-focus hover:underline">Home</Link> / Find jobs
           </nav>
-          <h1 className="type-page-title">Find jobs</h1>
+          <h1 className="type-page-title mt-2">Find jobs</h1>
           <p className="type-body-sm text-secondary-foreground">
             Explore roles in Sri Lanka. Matches, saved jobs and applications are local demos.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/candidate/saved-jobs" className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-secondary">
+          <Link href="/candidate/saved-jobs" className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-semibold hover:border-primary/40 hover:bg-primary/5 motion-safe:transition-colors motion-safe:duration-fast">
             <Bookmark aria-hidden size={18} /> Saved jobs ({saved.length})
           </Link>
           <Button leftIcon={<List />} aria-pressed={view === "applied"} className="aria-pressed:bg-primary-active"
@@ -75,22 +86,44 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
         </div>
       </div>
 
-      <Card className="rounded-lg p-3 shadow-none">
+      <Card className="rounded-xl p-3 shadow-sm sm:p-4">
         <form role="search" aria-label="Find jobs" className="grid gap-2 sm:grid-cols-[1.7fr_1fr_auto]"
           onSubmit={(event) => {
             event.preventDefault();
             setQuery({ keyword: draft.keyword.trim(), location: draft.location.trim() });
             setPage(1);
           }}>
-          <SearchInput aria-label="Keywords" placeholder="Job title, company or skill" className="border-border"
+          <SearchInput aria-label="Keywords" placeholder="Job title, company or skill" className="border-border motion-safe:transition-colors motion-safe:duration-fast focus-within:border-primary"
             value={draft.keyword} onChange={(event) => setDraft({ ...draft, keyword: event.target.value })} />
-          <Input aria-label="Location" placeholder="Location or remote" leadingIcon={<MapPin />} className="border-border"
+          <Input aria-label="Location" placeholder="Location or remote" leadingIcon={<MapPin />} className="border-border motion-safe:transition-colors motion-safe:duration-fast focus-within:border-primary"
             value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} />
-          <Button type="submit" className="px-6">Search</Button>
+          <Button type="submit" className="px-6 motion-safe:transition-transform motion-safe:active:scale-95">Search</Button>
         </form>
       </Card>
       <JobFilters jobs={jobs} results={results} filters={filters} today={today}
         onChange={(next) => { setFilters(next); setPage(1); }} />
+      {(activeFilters.length > 0 || query.keyword || query.location || draft.keyword || draft.location) && (
+        <div role="group" className="flex flex-wrap items-center gap-2" aria-label="Active search and filters">
+          {(query.keyword || query.location || draft.keyword || draft.location) && (
+            <Button variant="outline" size="sm" className="text-primary" onClick={() => { clearSearch(); heading.current?.focus(); }}>
+              <X aria-hidden size={14} /> Clear search
+            </Button>
+          )}
+          {activeFilters.map(({ field, value }) => (
+            <button key={JSON.stringify([field, value])} type="button"
+              aria-label={`Remove ${facets[field]} filter: ${value}`}
+              className="rq-focus inline-flex min-h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 text-xs font-medium text-primary-hover hover:bg-primary/10 motion-safe:transition-colors motion-safe:duration-fast"
+              onClick={() => {
+                setFilters((prev) => ({ ...prev, [field]: (prev[field] ?? []).filter((item) => item !== value) }));
+                setPage(1);
+                heading.current?.focus();
+              }}>
+              <span className="min-w-0 wrap-anywhere">{facets[field]}: {value}</span>
+              <X aria-hidden size={14} className="shrink-0" />
+            </button>
+          ))}
+        </div>
+      )}
       {view === "all" && <Recommendations jobs={jobs} />}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
@@ -118,20 +151,22 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
       </div>
 
       {!matches.length ? (
-        <EmptyState title="No matching jobs" description="Try a different search or return to all jobs."
-          action={<Button onClick={() => reset()}>Reset filters</Button>} />
+        <Card className="rounded-xl p-4 shadow-none">
+          <EmptyState title="No matching jobs" description="Try a different search or return to all jobs."
+            action={<Button onClick={() => reset()}>Reset filters</Button>} />
+        </Card>
       ) : (
         <>
-          <ul className="space-y-3">
-            {matches.slice(start, start + pageSize).map((job) => (
-              <li key={job.id}>
+          <ul key={`${current}:${matches.slice(start, start + pageSize).map((job) => job.id).join(",")}`} className="space-y-3">
+            {matches.slice(start, start + pageSize).map((job, index) => (
+              <li key={job.id} className={motion.enter} style={{ animationDelay: `${index * 45}ms` }}>
                 <JobCard job={job} today={today} saved={saved.includes(job.id)} toggle={() => {
                   toggleSaved(job.id);
                 }} />
               </li>
             ))}
           </ul>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3">
             <p className="type-body-sm text-secondary-foreground">
               Showing {start + 1}–{Math.min(start + pageSize, matches.length)} of {matches.length}
             </p>
