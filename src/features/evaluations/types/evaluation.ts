@@ -115,12 +115,17 @@ export const LatestOverrideSummarySchema = z.object({
 export type LatestOverrideSummary = z.infer<typeof LatestOverrideSummarySchema>;
 
 export const EvaluationCapabilitiesSchema = z.object({
+  can_view_leaderboard: z.boolean().optional(),
   can_view_scorecard: z.boolean(),
   can_view_questions: z.boolean(),
+  can_edit_questions: z.boolean().optional(),
   can_override: z.boolean(),
   can_view_history: z.boolean(),
+  can_view_decision_profile: z.boolean().optional(),
   can_rescore: z.boolean(),
+  can_view_unmasked_pii: z.boolean().optional(),
   is_audit_view: z.boolean(),
+  is_audit_only: z.boolean().optional(),
 });
 export type EvaluationCapabilities = z.infer<
   typeof EvaluationCapabilitiesSchema

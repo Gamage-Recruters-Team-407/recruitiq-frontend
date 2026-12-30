@@ -76,6 +76,8 @@ export function OverrideDialog({
     onClose();
   };
 
+  const selectedReason = reasonCodes.find((rc) => rc.code === reasonCode);
+
   const handleSubmit = async () => {
     if (!rating) {
       setFormError("Please select an adjusted fit rating.");
@@ -83,6 +85,12 @@ export function OverrideDialog({
     }
     if (!reasonCode) {
       setFormError("Please select a standardized reason code.");
+      return;
+    }
+    if (selectedReason?.requires_commentary && !commentary.trim()) {
+      setFormError(
+        "Written justification commentary is mandatory for this reason code.",
+      );
       return;
     }
 

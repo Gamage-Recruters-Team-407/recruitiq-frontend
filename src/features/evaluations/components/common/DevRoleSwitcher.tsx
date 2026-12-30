@@ -1,47 +1,53 @@
 "use client";
 
+import { LogOut, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { useMockSession } from "../../hooks/mock-session";
 import { getEvaluationApiMode } from "../../services/config";
-import type { UserRole } from "../../types";
+import { formatRoleDisplayLabel } from "../../utils";
 
 /**
- * Dev-only role switcher for testing SRS §12.6 RBAC UI states against mock data
- * before DEV-04 authentication is wired in.
+ * Displays the active authenticated session & API mode indicator when running against
+ * the DEV-16 mock dataset. Never allows client-side role spoofing for authenticated users,
+ * and stays hidden in live mode.
  */
 export function DevRoleSwitcher() {
-  const { user, setRole, personas } = useMockSession();
+  const { user, isAuthenticated, isLoggingOut, logout } = useMockSession();
   const mode = getEvaluationApiMode();
 
-  if (mode !== "mock" && process.env.NODE_ENV === "production") {
+  if (mode === "live" || !isAuthenticated) {
     return null;
   }
 
   return (
     <div
       role="region"
-      aria-label="Development role switcher"
-      className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
+      aria-label="Authenticated evaluation session status"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700"
     >
-      <Badge variant="information">DEV MOCK · {mode.toUpperCase()}</Badge>
-      <label htmlFor="dev-role-select" className="font-medium text-slate-600">
-        Active role:
-      </label>
-      <select
-        id="dev-role-select"
-        value={user.role}
-        onChange={(e) => setRole(e.target.value as UserRole)}
-        className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Badge variant="success">
+          <ShieldCheck className="mr-1 inline h-3 w-3" aria-hidden="true" />
+          AUTH ACTIVE
+        </Badge>
+        <Badge variant="information">EVAL DATA · {mode.toUpperCase()}</Badge>
+        <span className="text-slate-600">
+          Signed in as <strong className="text-slate-900">{user.name}</strong>
+          {user.email ? ` (${user.email})` : ""} ·{" "}
+          <strong className="text-slate-900">
+            {formatRoleDisplayLabel(user.role)}
+          </strong>
+        </span>
+      </div>
+      <button
+        type="button"
+        disabled={isLoggingOut}
+        onClick={logout}
+        className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50"
       >
-        {personas.map((persona) => (
-          <option key={persona.role} value={persona.role}>
-            {persona.label}
-          </option>
-        ))}
-      </select>
-      <span className="text-slate-500">
-        Signed in as <strong className="text-slate-800">{user.name}</strong>
-      </span>
+        <LogOut className="h-3 w-3" aria-hidden="true" />
+        Switch Account
+      </button>
     </div>
   );
 }

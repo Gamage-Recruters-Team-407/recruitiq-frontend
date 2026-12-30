@@ -88,7 +88,8 @@ function isAssignedToActor(
 }
 
 export function mockListJobs(actor: RequestActor = DEFAULT_ACTOR): JobRankingSummary[] {
-  if (actor.role === "CANDIDATE") {
+  const capabilities = getRoleCapabilities(actor.role);
+  if (!capabilities.can_view_leaderboard) {
     throw mapHttpStatusToError(403);
   }
   return state.jobs.map((job) => JobRankingSummarySchema.parse(job));
@@ -99,7 +100,8 @@ export function mockGetJobRankings(
   filters: RankingFilters = {},
   actor: RequestActor = DEFAULT_ACTOR,
 ): RankedLeaderboardResponse {
-  if (actor.role === "CANDIDATE") {
+  const capabilities = getRoleCapabilities(actor.role);
+  if (!capabilities.can_view_leaderboard) {
     throw mapHttpStatusToError(403);
   }
   const job = state.jobs.find((j) => j.job_id === jobId);
@@ -268,6 +270,15 @@ export function mockSubmitOverride(
       },
     });
   }
+  if (reason.requires_commentary && !parsedInput.data.commentary?.trim()) {
+    throw mapHttpStatusToError(400, {
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Written commentary is mandatory for this reason code.",
+        referenceId: "MOCK-RC-COMMENT-400",
+      },
+    });
+  }
 
   state.overrideCounter += 1;
   const now = new Date().toISOString();
@@ -342,14 +353,9 @@ export function mockGetDecisionProfile(
   applicationId: string,
   actor: RequestActor = DEFAULT_ACTOR,
 ): DecisionProfileResponse {
-  if (
-    actor.role !== "RECRUITER" &&
-    actor.role !== "HIRING_MANAGER" &&
-    actor.role !== "COMPANY_ADMIN"
-  ) {
-    throw mapHttpStatusToError(403);
-  }
-  if (!isAssignedToActor(actor, applicationId)) {
+  const assigned = isAssignedToActor(actor, applicationId);
+  const capabilities = getRoleCapabilities(actor.role, { isAssigned: assigned });
+  if (!capabilities.can_view_decision_profile) {
     throw mapHttpStatusToError(403);
   }
   const profile = MOCK_DECISION_PROFILES[applicationId];
@@ -390,7 +396,9 @@ export function mockGetReasonCodes(
   if (actor.role === "CANDIDATE") {
     throw mapHttpStatusToError(403);
   }
-  return ReasonCodesResponseSchema.parse({
-    reason_codes: MOCK_REASON_CODES,
-  }).reason_codes;
+  const parsed = ReasonCodesResponseSchema.parse({
+    version: "1.0.0",
+    items: MOCK_REASON_CODES,
+  });
+  return "items" in parsed ? parsed.items : parsed.reason_codes;
 }

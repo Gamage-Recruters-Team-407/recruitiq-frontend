@@ -131,7 +131,7 @@ describe("DEV-16 Frontend Phase 1: Contract schemas & SRS fixtures", () => {
 
     const override = await submitEvaluationOverride("eval-c1042", {
       override_rating: "GOOD_FIT",
-      reason_code: "DOMAIN_NUANCE_MISSED",
+      reason_code: "DOMAIN_NUANCE_MISSED_BY_AI",
       commentary: "Verified domain specifics during recruiter call.",
     });
     assert.equal(override.override_rating, "GOOD_FIT");
@@ -150,7 +150,7 @@ describe("DEV-16 Frontend Phase 1: Contract schemas & SRS fixtures", () => {
       () =>
         submitEvaluationOverride("eval-locked", {
           override_rating: "HOLD",
-          reason_code: "CV_OVERSTATED_SKILL",
+          reason_code: "CV_OVERSTATED_ACTUAL_SKILL",
         }),
       (err: unknown) =>
         err instanceof EvaluationApiError &&
@@ -169,7 +169,7 @@ describe("DEV-16 Frontend Phase 1: Contract schemas & SRS fixtures", () => {
     assert.equal(jobs.length, 3);
 
     const reasonCodes = await getOverrideReasonCodes();
-    assert.equal(reasonCodes.length, 4);
+    assert.equal(reasonCodes.length, 9);
 
     const profile = await getDecisionProfile("app-c1042");
     assert.equal(profile.human_interview_panel?.overall_panel_score, 4.2);
