@@ -1,0 +1,31 @@
+export type Job = {
+  // Provisional display fields pending the DEV-11 contract. Dates are ISO calendar days.
+  reference: string;
+  companyInitials: string;
+  companyLogo?: string;
+  arrangement: "On-site" | "Hybrid" | "Remote";
+  seniority: "Intern" | "Junior" | "Mid" | "Senior";
+  experienceMin: number;
+  experienceMax: number;
+  salaryMin?: number;
+  salaryMax?: number;
+  currency: string;
+  payPeriod: string;
+  publishedAt: string;
+  closesAt: string;
+  openings: number;
+  responsibilities: string[];
+  qualifications: string[];
+  mustHave: string[];
+  niceToHave: string[];
+  benefits: string[];
+  id: string;
+  title: string;
+  company: string;
+  location: string;
+  employmentType: "Full-time" | "Part-time" | "Contract" | "Internship";
+  category: "IT" | "Marketing" | "Finance" | "Hospitality" | "Design";
+  skills: string[];
+  description: string;
+  status: "published" | "draft" | "closed";
+};

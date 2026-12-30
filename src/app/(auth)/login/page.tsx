@@ -1,9 +1,19 @@
-export default function Page() {
+import type { Metadata } from "next";
+import { AuthShell } from "@/features/auth/components/AuthShell";
+import { LoginForm } from "@/features/auth/components/LoginForm";
+
+export const metadata: Metadata = {
+  title: "Sign In | RecruitIQ",
+  description: "Sign in to your RecruitIQ account or continue with Google.",
+};
+
+export default function LoginPage() {
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        login
-      </h1>
-    </main>
+    <AuthShell
+      title="Welcome back"
+      subtitle="Sign in to your RecruitIQ account to continue."
+    >
+      <LoginForm />
+    </AuthShell>
   );
 }
