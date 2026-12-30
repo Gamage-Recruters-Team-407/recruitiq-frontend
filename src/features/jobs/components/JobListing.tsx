@@ -10,6 +10,7 @@ import {
   filterJobs, initialFilters, refineJobs, sortJobs, sortLabels, type Order, type Selection,
 } from "../utils/filterJobs";
 import { JobCard } from "./JobCard";
+import { useSavedJobs } from "../hooks/useSavedJobs";
 import { JobFilters } from "./JobFilters";
 import { Recommendations } from "./Recommendations";
 
@@ -28,13 +29,13 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
   const [query, setQuery] = useState(empty);
   const [filters, setFilters] = useState<Selection>({});
   const [order, setOrder] = useState<Order>("match");
-  const [view, setView] = useState<"all" | "saved" | "applied">("all");
-  const [saved, setSaved] = useState(() => jobs.filter((job) => demo[job.id]?.saved).map((job) => job.id));
+  const [view, setView] = useState<"all" | "applied">("all");
+  const { saved, toggleSaved } = useSavedJobs();
   const [page, setPage] = useState(1);
   const heading = useRef<HTMLHeadingElement>(null);
 
   const applied = jobs.filter((job) => demo[job.id]?.application);
-  const visible = view === "applied" ? applied : view === "saved" ? jobs.filter((job) => saved.includes(job.id)) : jobs;
+  const visible = view === "applied" ? applied : jobs;
   const results = filterJobs(visible, { ...initialFilters, keyword: query.keyword })
     .filter((job) => job.location.toLowerCase().includes(query.location.toLowerCase()));
   const matches = sortJobs(refineJobs(results, filters, today), order, demoScore);
@@ -64,10 +65,9 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="border-border aria-pressed:bg-primary/10" leftIcon={<Bookmark />}
-            aria-pressed={view === "saved"} onClick={() => reset(view === "saved" ? "all" : "saved")}>
-            Saved jobs ({saved.length})
-          </Button>
+          <Link href="/candidate/saved-jobs" className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-secondary">
+            <Bookmark aria-hidden size={18} /> Saved jobs ({saved.length})
+          </Link>
           <Button leftIcon={<List />} aria-pressed={view === "applied"} className="aria-pressed:bg-primary-active"
             onClick={() => reset(view === "applied" ? "all" : "applied")}>
             My applications ({applied.length})
@@ -98,7 +98,7 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
           <h2 ref={heading} tabIndex={-1} className="rq-focus scroll-mt-4 wrap-anywhere text-sm text-secondary-foreground">
             <span aria-live="polite" aria-atomic="true">
               <strong className="text-base text-foreground">
-                {matches.length} {view === "saved" ? "saved " : view === "applied" ? "applied " : ""}
+                {matches.length} {view === "applied" ? "applied " : ""}
                 {matches.length === 1 ? "job" : "jobs"}
               </strong>
               {query.keyword && ` for “${query.keyword}”`}
@@ -126,8 +126,7 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
             {matches.slice(start, start + pageSize).map((job) => (
               <li key={job.id}>
                 <JobCard job={job} today={today} saved={saved.includes(job.id)} toggle={() => {
-                  setSaved((ids) => ids.includes(job.id) ? ids.filter((id) => id !== job.id) : [...ids, job.id]);
-                  if (view === "saved") setPage(1);
+                  toggleSaved(job.id);
                 }} />
               </li>
             ))}

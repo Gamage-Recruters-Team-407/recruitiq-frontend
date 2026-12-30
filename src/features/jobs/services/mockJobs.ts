@@ -294,6 +294,16 @@ export function getPublishedJobs() {
   return jobs.filter((job) => job.status === "published");
 }
 
+// Only a retention marker remains available for explicitly closed listings.
+export function getBookmarkListings() {
+  return [
+    ...getPublishedJobs(),
+    ...jobs.filter((job) => job.status === "closed").map(({ id, closesAt }) => ({
+      id, closesAt, status: "closed" as const,
+    })),
+  ];
+}
+
 export function getPublishedJobById(id: string, source: readonly Job[] = jobs) {
   if (!id.trim()) return undefined;
 
