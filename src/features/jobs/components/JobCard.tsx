@@ -35,7 +35,7 @@ export function JobCard({ job, today, saved, toggle }: Props) {
             {profile?.application && (
               <Badge variant="information">Demo · Applied · {profile.application}</Badge>
             )}
-            {closingSoon(job, today) && <Badge variant="warning">Closing soon</Badge>}
+            {!profile?.application && closingSoon(job, today) && <Badge variant="warning">Closing soon</Badge>}
           </div>
           <p className="type-body-sm text-secondary-foreground">{job.company}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-secondary-foreground [&_span]:flex [&_span]:items-center [&_span]:gap-1">
@@ -62,6 +62,7 @@ export function JobCard({ job, today, saved, toggle }: Props) {
               </Badge>
             )}
             <Button variant="outline" size="sm" className="border-border px-2 text-primary"
+              disabled={!saved && job.closesAt < today}
               aria-pressed={saved} aria-label={`Save ${job.title}`} onClick={toggle}>
               <Bookmark aria-hidden fill={saved ? "currentColor" : "none"} />
             </Button>
