@@ -8,13 +8,13 @@ import type { Job } from "../types/job";
 import { formatDate, formatExperience, formatSalary } from "../utils/jobDetails";
 import { JobActions } from "./JobActions";
 
-const panel = "rounded-lg p-5 shadow-none md:p-6";
-const chip = "items-center gap-1.5 rounded-sm px-2.5 py-1 text-sm font-normal text-navy";
+const panel = "rounded-lg p-4 shadow-none md:p-5";
+const chip = "items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-normal text-navy md:text-sm";
 const link = "rq-focus rounded-sm font-semibold text-primary hover:underline";
 
 function CompanyMark({ job, small = false }: { job: Job; small?: boolean }) {
   return (
-    <span aria-hidden className={`grid shrink-0 place-items-center overflow-hidden rounded-lg bg-accent font-bold text-navy ${small ? "size-11" : "size-15 text-xl"}`}>
+    <span aria-hidden className={`grid shrink-0 place-items-center overflow-hidden rounded-lg bg-accent font-bold text-navy ${small ? "size-10 md:size-11" : "size-11 text-lg md:size-14 md:text-xl"}`}>
       {job.companyLogo
         ? <Image src={job.companyLogo} alt="" width={60} height={60} />
         : job.companyInitials}
@@ -34,10 +34,12 @@ function JobHeader({ job }: { job: Job }) {
   const status = demo[job.id]?.application;
   return (
     <Card className={panel}>
-      <header className="flex flex-wrap items-start gap-4 lg:flex-nowrap">
+      <header className="flex flex-wrap items-start gap-3 md:gap-4 lg:flex-nowrap">
         <CompanyMark job={job} />
         <div className="min-w-0 flex-1 basis-48">
-          <h1 className="type-page-title">{job.title}</h1>
+          <h1 className="text-2xl font-bold leading-tight text-navy md:text-3xl">
+  {job.title}
+</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
             <strong className="text-navy">{job.company}</strong>
             <span>· Posted <time dateTime={job.publishedAt}>{formatDate(job.publishedAt)}</time></span>
@@ -70,10 +72,10 @@ function MatchBanner({ job }: { job: Job }) {
   if (!profile) return null;
   const total = job.mustHave?.length ?? 0;
   return (
-    <Card className="flex flex-wrap items-center gap-4 rounded-lg p-5 shadow-none md:px-6">
-      <div className="grid size-16 place-items-center rounded-full"
+    <Card className="flex flex-wrap items-center gap-3 rounded-lg p-4 shadow-none md:gap-4 md:p-5">
+      <div className="grid size-12 shrink-0 place-items-center rounded-full md:size-16"
         style={{ background: `conic-gradient(var(--color-accent) ${profile.match}%, var(--color-border) 0)` }}>
-        <strong className="grid size-13 place-items-center rounded-full bg-surface">{profile.match}%</strong>
+        <strong className="grid size-10 place-items-center rounded-full bg-surface md:size-13">{profile.match}%</strong>
       </div>
       <div className="space-y-1">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-secondary-foreground">
@@ -159,9 +161,16 @@ function Summary({ job }: { job: Job }) {
 
 export function JobDetails({ job, related }: { job: Job; related: Job[] }) {
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-4 wrap-anywhere px-4 pb-10 pt-4 text-sm md:px-8">
+    <main className="mx-auto w-full max-w-7xl space-y-3 wrap-anywhere px-4 pb-8 pt-4 text-sm md:space-y-4 md:px-8">
       <Link href="/" aria-label="RecruitIQ home" className="rq-focus inline-block rounded-sm">
-        <Image src="/recruitiq-logo.png" alt="" width={154} height={51} />
+        <Image
+  src="/recruitiq-logo.png"
+  alt=""
+  width={2172}
+  height={724}
+  sizes="(min-width: 768px) 154px, 128px"
+  className="h-auto w-32 md:w-38.5"
+/>
       </Link>
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-3 pb-1">
         <div>
@@ -195,10 +204,34 @@ export function JobDetails({ job, related }: { job: Job; related: Job[] }) {
         </div>
         <aside className="min-w-0 space-y-4">
           <Summary job={job} />
-          <Card className="flex items-center gap-3 rounded-lg p-5 shadow-none">
-            <CompanyMark job={job} small />
-            <h2 className="font-bold">{job.company}</h2>
-          </Card>
+          <Card className="space-y-3 rounded-lg p-4 shadow-none md:p-5">
+  <div className="flex items-center gap-3">
+    <CompanyMark job={job} small />
+
+    <div className="min-w-0">
+      <h2 className="text-base font-bold text-navy">
+        {job.company}
+      </h2>
+
+      <p className="text-xs text-secondary-foreground">
+        Hiring company
+      </p>
+    </div>
+  </div>
+
+  <p className="type-body-sm leading-relaxed text-secondary-foreground">
+    Additional company information will be available
+    once the company profile is connected.
+  </p>
+
+  <Button
+    variant="outline"
+    disabled
+    className="w-full border-border"
+  >
+    View company profile
+  </Button>
+</Card>
           {related.length > 0 && (
             <Section title="Similar jobs">
               <ul className="divide-y divide-border">
