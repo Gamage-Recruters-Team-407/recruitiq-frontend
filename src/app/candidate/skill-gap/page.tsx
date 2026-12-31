@@ -1,9 +1,10 @@
-export default function Page() {
+import { MockSessionProvider } from "@/features/evaluations/hooks/mock-session";
+import { CandidateSkillGapDashboard } from "@/features/skill-gap/components/CandidateSkillGapDashboard";
+
+export default function CandidateSkillGapPage() {
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        skill gap
-      </h1>
-    </main>
+    <MockSessionProvider initialRole="CANDIDATE">
+      <CandidateSkillGapDashboard />
+    </MockSessionProvider>
   );
 }

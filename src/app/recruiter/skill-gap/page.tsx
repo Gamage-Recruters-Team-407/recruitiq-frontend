@@ -1,9 +1,10 @@
-export default function Page() {
+import { MockSessionProvider } from "@/features/evaluations/hooks/mock-session";
+import { RecruiterSkillGapAssessment } from "@/features/skill-gap/components/RecruiterSkillGapAssessment";
+
+export default function RecruiterSkillGapPage() {
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        skill gap
-      </h1>
-    </main>
+    <MockSessionProvider initialRole="RECRUITER">
+      <RecruiterSkillGapAssessment />
+    </MockSessionProvider>
   );
 }
