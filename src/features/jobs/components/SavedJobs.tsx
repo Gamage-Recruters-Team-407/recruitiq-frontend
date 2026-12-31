@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useApplications } from "../hooks/useApplications";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Archive, ArrowRight, Bookmark, Clock, Trash2, Undo2, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Archive, ArrowRight, Bookmark, Check, Clock, Info, Trash2, Undo2, X } from "lucide-react";
 import { Button, EmptyState, Select, Skeleton } from "@/components/ui";
 import { useSavedJobs } from "../hooks/useSavedJobs";
 import { formatDate } from "../utils/jobDetails";
@@ -47,24 +48,76 @@ function RemoveDialog({ row, cancel, confirm }: {
     return () => { if (dialog.open) dialog.close(); };
   }, []);
 
+  const listing = row.job.status === "published" ? row.job : null;
+
+  function closeDialog() {
+    ref.current?.close();
+    cancel();
+  }
+
   return (
-    <dialog ref={ref} aria-labelledby="remove-saved-title" aria-describedby="remove-saved-description"
-      onCancel={(event) => { event.preventDefault(); ref.current?.close(); cancel(); }}
-      className={`fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-h-[calc(100dvh_-_2rem)] max-w-sm overflow-y-auto rounded-xl border border-border bg-surface p-5 text-foreground shadow-lg ${savedMotion.dialog} ${motion.enter}`}>
-      <div className="mb-4 grid size-11 place-items-center rounded-xl bg-error/10 text-error-text">
-        <Trash2 aria-hidden size={21} />
-      </div>
-      <h2 id="remove-saved-title" className="text-base font-bold text-navy">Remove saved job?</h2>
-      <p id="remove-saved-description" className="mt-2 type-body-sm text-secondary-foreground">
-        Remove {rowTitle(row)} from your saved jobs? This does not withdraw an application.
-      </p>
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <button ref={cancelRef} type="button" onClick={() => { ref.current?.close(); cancel(); }}
-          className="rq-focus min-h-11 rounded-md border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-secondary">
-          Cancel
+    <dialog
+      ref={ref}
+      aria-labelledby="remove-saved-title"
+      aria-describedby="remove-saved-description remove-saved-note"
+      onCancel={(event) => { event.preventDefault(); closeDialog(); }}
+      className={`fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-h-[calc(100dvh_-_2rem)] max-w-[420px] overflow-y-auto rounded-2xl border border-border bg-surface p-5 text-foreground shadow-xl backdrop:bg-navy/45 backdrop:backdrop-blur-[2px] sm:p-6 ${motion.enter}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <h2 id="remove-saved-title" className="pt-1 text-xl font-bold leading-snug tracking-tight text-navy">
+          Remove saved job?
+        </h2>
+        <button
+          type="button"
+          aria-label="Close remove saved job dialog"
+          onClick={closeDialog}
+          className="rq-focus -mr-1 -mt-1 grid size-10 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-surface-secondary hover:text-navy motion-safe:transition-colors"
+        >
+          <X aria-hidden size={19} />
         </button>
-        <button type="button" onClick={() => { ref.current?.close(); confirm(); }}
-          className="rq-focus min-h-11 rounded-md bg-error-text px-4 text-sm font-semibold text-inverse hover:opacity-90">
+      </div>
+      <p id="remove-saved-description" className="mt-2 text-sm leading-relaxed text-secondary-foreground">
+        Are you sure you want to remove this job from your saved list?
+      </p>
+
+      <div className="mt-4 flex min-w-0 items-start gap-3 rounded-xl border border-border bg-surface-secondary/60 p-3">
+        <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-xl text-sm font-bold ${row.closed ? "bg-muted text-inverse" : colors[listing?.companyInitials ?? ""] ?? "bg-navy text-inverse"}`}>
+          {listing?.companyInitials ?? <Archive size={18} />}
+        </span>
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          <p className="text-sm font-bold leading-snug text-navy">{rowTitle(row)}</p>
+          {listing && (
+            <p className="mt-1 text-xs leading-relaxed text-secondary-foreground">
+              {listing.company} · {listing.arrangement}
+            </p>
+          )}
+          {(row.closed || row.soon || row.application) && (
+            <div className="mt-2"><JobStatus {...row} /></div>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-primary/15 bg-primary/5 p-3">
+        <Info aria-hidden size={17} className="mt-0.5 shrink-0 text-primary" />
+        <p id="remove-saved-note" className="text-[13px] leading-relaxed text-secondary-foreground">
+          Removing this bookmark will not withdraw or affect an existing application.
+        </p>
+      </div>
+
+      <div className="mt-5 grid grid-cols-1 gap-2 border-t border-border pt-4 sm:grid-cols-2">
+        <button
+          ref={cancelRef}
+          type="button"
+          onClick={closeDialog}
+          className="rq-focus min-h-11 rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-navy hover:bg-surface-secondary motion-safe:transition-colors motion-safe:active:scale-[0.98]"
+        >
+          Keep job
+        </button>
+        <button
+          type="button"
+          onClick={() => { ref.current?.close(); confirm(); }}
+          className="rq-focus inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-error-text px-3 text-sm font-semibold text-inverse hover:opacity-90 motion-safe:transition motion-safe:active:scale-[0.98]"
+        >
           Remove job
         </button>
       </div>
@@ -175,6 +228,7 @@ export function SavedJobs() {
   const [tab, setTab] = useState<Tab>("All");
   const [sort, setSort] = useState<Sort>("closing");
   const [message, setMessage] = useState("");
+  const [noticeKind, setNoticeKind] = useState<"removed" | "restored" | "info">("info");
   const [pending, setPending] = useState<SavedRow | null>(null);
   const [undoRow, setUndoRow] = useState<SavedRow | null>(null);
   const [ghost, setGhost] = useState<{ row: SavedRow; index: number } | null>(null);
@@ -208,6 +262,7 @@ export function SavedJobs() {
     const current = rows.find((row) => row.job.id === pending.job.id && row.savedAt === pending.savedAt);
     setPending(null);
     if (!current) {
+      setNoticeKind("info");
       setMessage("The bookmark has already changed.");
       heading.current?.focus();
       return;
@@ -223,6 +278,7 @@ export function SavedJobs() {
     }
     removeSaved(current.job.id);
     setUndoRow(current);
+    setNoticeKind("removed");
     setMessage(`${rowTitle(current)} removed from saved jobs.`);
   }
 
@@ -230,6 +286,7 @@ export function SavedJobs() {
     if (!undoRow) return;
     clearGhost();
     const restored = restoreSaved({ id: undoRow.job.id, savedAt: undoRow.savedAt });
+    setNoticeKind(restored ? "restored" : "info");
     setMessage(restored ? `${rowTitle(undoRow)} is saved again.` : "This bookmark is no longer eligible for retention.");
     setUndoRow(null);
     heading.current?.focus();
@@ -267,19 +324,56 @@ export function SavedJobs() {
         </div>
       )}
 
-      <div className={message ? `flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3 shadow-sm ${motion.enter}` : "sr-only"}>
-        <p role="status" className="min-w-0 flex-1 text-[13px] text-secondary-foreground">{message}</p>
-        {undoRow && (
-          <div className="flex items-center gap-2">
-            <button ref={undoButton} type="button" onClick={undo} className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-md bg-primary/5 px-3 font-semibold text-primary hover:bg-primary/10">
-              <Undo2 aria-hidden size={16} />Undo
-            </button>
-            <button type="button" aria-label="Dismiss removal message" onClick={() => { setUndoRow(null); setMessage(""); heading.current?.focus(); }} className="rq-focus grid size-11 place-items-center rounded-md text-secondary-foreground hover:bg-surface-secondary">
-              <X aria-hidden size={18} />
-            </button>
+      <p role="status" aria-atomic="true" className="sr-only">{message}</p>
+
+      {message && typeof document !== "undefined" && createPortal(
+        <div
+          key={`${noticeKind}:${message}`}
+          className={`fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 overflow-hidden rounded-xl border border-l-4 bg-surface shadow-xl sm:left-auto sm:right-6 sm:bottom-6 sm:w-[390px] ${noticeKind === "restored" ? "border-accent/40 border-l-teal-hover" : "border-primary/20 border-l-primary"} ${motion.enter}`}
+        >
+          <div className={`p-3.5 ${noticeKind === "restored" ? "bg-accent/5" : "bg-primary/5"}`}>
+            <div className="flex items-start gap-3">
+              <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-lg ${noticeKind === "restored" ? "bg-accent/20 text-teal-hover" : "bg-primary/10 text-primary"}`}>
+                {noticeKind === "restored" ? <Check size={19} /> : <Info size={19} />}
+              </span>
+              <div className="min-w-0 flex-1 wrap-anywhere">
+                <p className="text-sm font-bold leading-snug text-navy">
+                  {noticeKind === "removed" ? "Removed from saved jobs" : noticeKind === "restored" ? "Job saved again" : message}
+                </p>
+                {noticeKind === "removed" && undoRow ? (
+                  <p className="mt-1 text-xs leading-relaxed text-secondary-foreground">
+                    {rowTitle(undoRow)}
+                    {undoRow.job.status === "published" && ` · ${undoRow.job.company}`}
+                  </p>
+                ) : noticeKind === "restored" ? (
+                  <p className="mt-1 text-xs leading-relaxed text-secondary-foreground">{message}</p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                aria-label="Dismiss saved jobs notification"
+                onClick={() => { setUndoRow(null); setMessage(""); heading.current?.focus(); }}
+                className="rq-focus -mr-1 -mt-1 grid size-10 shrink-0 place-items-center rounded-lg text-secondary-foreground hover:bg-surface-secondary motion-safe:transition-colors"
+              >
+                <X aria-hidden size={17} />
+              </button>
+            </div>
+            {undoRow && (
+              <div className="mt-2 flex justify-end">
+                <button
+                  ref={undoButton}
+                  type="button"
+                  onClick={undo}
+                  className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-lg border border-primary/20 bg-surface px-3 text-xs font-semibold text-primary-hover hover:bg-primary/10 motion-safe:transition motion-safe:active:scale-[0.98]"
+                >
+                  <Undo2 aria-hidden size={15} /> Undo
+                </button>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>,
+        document.body
+      )}
 
       {!today ? <Skeleton className="h-64" /> : (
         <div className="@container rounded-xl border border-border bg-surface">
