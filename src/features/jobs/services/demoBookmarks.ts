@@ -1,14 +1,17 @@
-import { demo } from "./demoCandidate";
-import { getBookmarkListings, getPublishedJobs } from "./mockJobs";
+import { bookmarkProfiles } from "./demoCandidate";
+import { getBookmarkListings } from "./mockJobs";
 import { localDay, readBookmarks, savedRows, type Bookmark } from "../utils/savedJobs";
 
 const key = "recruitiq.savedJobs";
 const listings = getBookmarkListings();
-const defaults = getPublishedJobs().filter((job) => demo[job.id]?.saved)
-  .map(({ id, publishedAt }) => ({ id, savedAt: new Date(publishedAt).toISOString() }));
+const defaults = listings.flatMap((job) =>
+  job.status === "published" && bookmarkProfiles[job.id]?.saved
+    ? [{ id: job.id, savedAt: new Date(job.publishedAt).toISOString() }]
+    : [],
+);
 
 function snapshot(entries: Bookmark[], today: string, temporary = false) {
-  const rows = savedRows(entries, listings, demo, today);
+  const rows = savedRows(entries, listings, bookmarkProfiles, today);
   return { rows, saved: rows.map(({ job }) => job.id), today, temporary };
 }
 
@@ -17,12 +20,11 @@ export const serverSnapshot = snapshot([], "");
 let current = serverSnapshot;
 const listeners = new Set<() => void>();
 
-function update(records: Bookmark[], today: string, previous?: string | null) {
+function update(records: Bookmark[], today: string, persist = true) {
   current = snapshot(records, today, current.temporary);
-  const serialized = JSON.stringify(entries());
-  if (serialized !== previous && !current.temporary) {
+  if (persist && !current.temporary) {
     try {
-      localStorage.setItem(key, serialized);
+      localStorage.setItem(key, JSON.stringify(entries()));
     } catch {
       current = { ...current, temporary: true };
     }
@@ -40,8 +42,9 @@ function refresh() {
   if (current.temporary) return update(entries(), today);
   try {
     const raw = localStorage.getItem(key);
-    const records = readBookmarks(raw, defaults, now.toISOString());
-    update(records, today, raw);
+    const records = readBookmarks(raw, raw === null ? defaults : [], now.toISOString());
+    // Existing storage is read-only until an explicit bookmark action.
+    update(records, today, raw === null);
   } catch {
     current = snapshot(current.today ? entries() : defaults, today, true);
     listeners.forEach((notify) => notify());
@@ -86,4 +89,15 @@ export function toggleSaved(id: string) {
   const job = listings.find((entry) => entry.id === id);
   if (job?.status !== "published" || job.closesAt < today) return;
   update([...entries(), { id, savedAt: now.toISOString() }], today);
+}
+
+// Restore exactly the original saved timestamp, subject to existing visibility
+// and closed-job retention rules. Never overwrite a bookmark re-saved elsewhere.
+export function restoreSaved(record: Bookmark): boolean {
+  if (current.saved.includes(record.id)) return true;
+  const today = localDay(new Date());
+  const records = [...entries(), record];
+  if (!snapshot(records, today, current.temporary).saved.includes(record.id)) return false;
+  update(records, today);
+  return current.saved.includes(record.id);
 }

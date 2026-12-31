@@ -1,0 +1,73 @@
+/* Preserve the existing wizard progress animation. */
+.progress {
+  transform-origin: left;
+  transition: transform 300ms ease;
+}
+
+/* One-time confirmation animations. All colors come from shared UI tokens. */
+.successBadge {
+  animation: successEnter 420ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.successIcon {
+  animation: successEnter 420ms cubic-bezier(.22, 1, .36, 1) 80ms both;
+}
+
+.successRipple {
+  animation: successRipple 780ms ease-out 260ms both;
+}
+
+/* Lucide versions may use a path or a polyline for the checkmark. */
+.check path,
+.check polyline {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 0;
+  animation: draw 520ms cubic-bezier(.22, 1, .36, 1) 240ms both;
+}
+
+.receiptReveal {
+  animation: receiptEnter 340ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.revealFirst { animation-delay: 120ms; }
+.revealSecond { animation-delay: 210ms; }
+.revealThird { animation-delay: 300ms; }
+
+/* Keep content visible immediately if any control receives keyboard focus. */
+.receiptReveal:focus-within {
+  animation: none;
+}
+
+@keyframes successEnter {
+  from { opacity: 0; transform: scale(.72); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes successRipple {
+  from { opacity: .6; transform: scale(.85); }
+  to { opacity: 0; transform: scale(1.35); }
+}
+@keyframes draw {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes receiptEnter {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress { transition: none; }
+  .successBadge,
+  .successIcon,
+  .receiptReveal,
+  .check path,
+  .check polyline {
+    animation: none;
+    opacity: 1;
+    transform: none;
+    stroke-dashoffset: 0;
+  }
+  .successRipple {
+    animation: none;
+    opacity: 0;
+  }
+}
