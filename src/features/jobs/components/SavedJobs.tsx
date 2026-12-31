@@ -1,26 +1,17 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useApplications } from "../hooks/useApplications";
 import Link from "next/link";
-import { useState } from "react";
-import { Archive, Clock, Trash2 } from "lucide-react";
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Select,
-  Skeleton,
-} from "@/components/ui";
+import { useEffect, useRef, useState } from "react";
+import { Archive, ArrowRight, Bookmark, Clock, Trash2, Undo2, X } from "lucide-react";
+import { Button, EmptyState, Select, Skeleton } from "@/components/ui";
 import { useSavedJobs } from "../hooks/useSavedJobs";
 import { formatDate } from "../utils/jobDetails";
-import {
-  localDay,
-  selectSaved,
-  tabs,
-  type SavedRow,
-  type Sort,
-  type Tab,
-} from "../utils/savedJobs";
+import { localDay, selectSaved, tabs, type SavedRow, type Sort, type Tab } from "../utils/savedJobs";
+import { MatchRing } from "./MatchRing";
+import motion from "./jobMotion.module.css";
+import savedMotion from "./savedJobsMotion.module.css";
 
 const emptyTitles = {
   All: "No saved jobs yet",
@@ -36,316 +27,300 @@ const colors: Record<string, string> = {
   PR: "bg-teal-hover text-inverse",
 };
 
-function SavedItem({
-  row,
-  remove,
-}: {
+function rowTitle(row: SavedRow) {
+  return row.job.status === "published" ? row.job.title : "Closed job";
+}
+
+function RemoveDialog({ row, cancel, confirm }: {
+  row: SavedRow;
+  cancel: () => void;
+  confirm: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    cancelRef.current?.focus();
+    return () => { if (dialog.open) dialog.close(); };
+  }, []);
+
+  return (
+    <dialog ref={ref} aria-labelledby="remove-saved-title" aria-describedby="remove-saved-description"
+      onCancel={(event) => { event.preventDefault(); ref.current?.close(); cancel(); }}
+      className={`fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-h-[calc(100dvh_-_2rem)] max-w-sm overflow-y-auto rounded-xl border border-border bg-surface p-5 text-foreground shadow-lg ${savedMotion.dialog} ${motion.enter}`}>
+      <div className="mb-4 grid size-11 place-items-center rounded-xl bg-error/10 text-error-text">
+        <Trash2 aria-hidden size={21} />
+      </div>
+      <h2 id="remove-saved-title" className="text-base font-bold text-navy">Remove saved job?</h2>
+      <p id="remove-saved-description" className="mt-2 type-body-sm text-secondary-foreground">
+        Remove {rowTitle(row)} from your saved jobs? This does not withdraw an application.
+      </p>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <button ref={cancelRef} type="button" onClick={() => { ref.current?.close(); cancel(); }}
+          className="rq-focus min-h-11 rounded-md border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-secondary">
+          Cancel
+        </button>
+        <button type="button" onClick={() => { ref.current?.close(); confirm(); }}
+          className="rq-focus min-h-11 rounded-md bg-error-text px-4 text-sm font-semibold text-inverse hover:opacity-90">
+          Remove job
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function JobStatus({ closed, soon, application }: SavedRow) {
+  if (!closed && !soon && !application) return null;
+
+  const status = closed
+    ? { label: "Closed", tone: "bg-muted/20", dot: "bg-muted" }
+    : application === "Interview"
+      ? { label: "Applied · Interview", tone: "bg-accent/25", dot: "bg-teal-hover" }
+      : application
+        ? { label: application === "Applied" ? application : `Applied · ${application}`, tone: "bg-primary/20", dot: "bg-primary" }
+        : { label: "Closing soon", tone: "bg-warning/25", dot: "bg-warning" };
+
+  return (
+    <span
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold leading-tight text-navy ${status.tone}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`size-1.5 shrink-0 rounded-full ${status.dot}`}
+      />
+      {!closed && application && <span className="sr-only">Demo </span>}
+      {status.label}
+    </span>
+  );
+}
+
+function SavedItem({ row, remove, leaving = false }: {
   row: SavedRow;
   remove: () => void;
+  leaving?: boolean;
 }) {
   const { job, application, match, closed, soon, savedAt } = row;
   const listing = job.status === "published" ? job : null;
-  const title = listing?.title ?? "Closed job";
-  const [notice, setNotice] = useState("");
+  const title = rowTitle(row);
+  const router = useRouter();
 
   return (
-    <li
-      className={`grid items-center gap-3 p-4 md:grid-cols-[1fr_auto] xl:grid-cols-[minmax(0,2fr)_minmax(10rem,1fr)_auto_auto] ${
-        closed ? "bg-background" : ""
-      }`}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden
-          className={`grid size-11 shrink-0 place-items-center rounded-lg text-base font-bold ${
-            closed
-              ? "bg-muted text-inverse"
-              : colors[listing?.companyInitials ?? ""] ??
-                "bg-navy text-inverse"
-          }`}
-        >
+    <li inert={leaving} aria-hidden={leaving || undefined}
+      className={`group relative isolate grid min-w-0 items-center gap-3 px-4 py-3.5 ${savedMotion.row} ${closed ? "bg-surface-secondary/70" : "bg-surface hover:bg-primary/5 focus-within:bg-primary/5"} ${leaving ? savedMotion.leaving : motion.enter}`}>
+      <div className="col-span-full flex min-w-0 items-center gap-3 @min-[55rem]:col-span-1">
+        <span aria-hidden className={`grid size-11 shrink-0 place-items-center rounded-xl font-bold shadow-sm ${closed ? "bg-muted text-inverse" : colors[listing?.companyInitials ?? ""] ?? "bg-navy text-inverse"}`}>
           {listing?.companyInitials ?? <Archive size={18} />}
         </span>
-
         <div className="min-w-0 wrap-anywhere">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-bold">
+            <h2 className="text-[15px] font-bold text-navy">
               {listing ? (
-                <Link
-                  className="rq-focus hover:text-primary hover:underline"
-                  href={`/jobs/${job.id}`}
-                >
+                <Link href={`/jobs/${job.id}`} className="rq-focus rounded-sm no-underline group-hover:text-primary after:absolute after:inset-0 after:z-10 after:cursor-pointer after:rounded-xl after:content-['']">
                   {title}
                 </Link>
-              ) : (
-                title
-              )}
+              ) : title}
             </h2>
-
-            {closed && <Badge>Closed</Badge>}
-
-            {soon && (
-              <Badge variant="warning">Closing soon</Badge>
-            )}
-
-            {application && (
-              <Badge
-                variant={
-                  application === "Interview"
-                    ? "success"
-                    : "information"
-                }
-              >
-                Applied · {application}
-              </Badge>
-            )}
+            <JobStatus {...row} />
           </div>
-
           {listing && (
             <p className="mt-1 type-body-sm text-secondary-foreground">
               {listing.company} · {listing.location}
-              {listing.location !== listing.arrangement &&
-                ` · ${listing.arrangement}`}
+              {listing.location !== listing.arrangement && ` · ${listing.arrangement}`}
             </p>
           )}
         </div>
       </div>
 
-      <div>
-        <p className="font-semibold">
-          {closed ? "Closed on" : "Closes"}{" "}
-          <time dateTime={job.closesAt}>
-            {formatDate(job.closesAt)}
-          </time>
+      <div className="min-w-0 wrap-anywhere text-[13px] tabular-nums">
+        <p className={soon ? "font-bold text-warning-text" : "font-semibold text-navy"}>
+          {closed ? "Closed on" : "Closes"} <time dateTime={job.closesAt}>{formatDate(job.closesAt)}</time>
         </p>
-
-        <p className="text-secondary-foreground">
-          Saved{" "}
-          <time dateTime={savedAt}>
-            {formatDate(localDay(new Date(savedAt)))}
-          </time>
-        </p>
+        <p className="mt-1 text-secondary-foreground">Saved <time dateTime={savedAt}>{formatDate(localDay(new Date(savedAt)))}</time></p>
       </div>
 
-      <div>
+      <div className={savedMotion.match}>
         {match != null && (
-          <Badge className="rounded-sm bg-ai/10 text-ai-text">
-            Demo · {match}% match
-          </Badge>
+          <div className="flex items-center gap-2">
+            <MatchRing score={match} size={46} strokeWidth={4.5} animateCount={!leaving} />
+            <span className="max-w-12 text-xs font-semibold text-ai-text">Demo match</span>
+          </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          className="border-border px-3 text-secondary-foreground hover:text-error-text"
-          aria-label={`Remove ${title} from saved jobs`}
-          onClick={remove}
-        >
+      <div className={`relative z-20 flex min-w-0 flex-wrap items-center gap-2 ${savedMotion.actions}`}>
+        <Button variant="outline" className="min-h-11 border-border px-3 text-secondary-foreground hover:border-error/40 hover:bg-error/5 hover:text-error-text motion-safe:transition-colors motion-safe:active:scale-95"
+          aria-label={`Remove ${title} from saved jobs`} onClick={remove}>
           <Trash2 aria-hidden />
         </Button>
-
-        <Button
-          disabled={closed}
-          variant={closed || application ? "outline" : "primary"}
-          className="min-w-40 grow border-border disabled:bg-surface-secondary disabled:text-secondary-foreground disabled:opacity-100"
-          onClick={() =>
-            setNotice(
-              application
-                ? "Application details are unavailable in this demo."
-                : "Applications are unavailable in this demo."
-            )
-          }
-        >
-          {closed
-            ? "Applications closed"
-            : application
-              ? "View application"
-              : "Apply now"}
+        <Button disabled={closed} variant={closed || application ? "outline" : "primary"}
+          className={`min-h-11 min-w-0 flex-1 px-2 text-[13px] disabled:border-transparent disabled:bg-muted/15 disabled:text-secondary-foreground disabled:opacity-100 motion-safe:transition-transform motion-safe:active:scale-95 ${application ? "border-primary text-primary-hover" : ""}`}
+          onClick={() => router.push(`/candidate/apply/${job.id}${application ? "/confirmation" : ""}`)}>
+          {closed ? "Applications closed" : application ? "View application" : "Apply now"}
         </Button>
       </div>
-
-      <p
-        role="status"
-        className="col-span-full text-secondary-foreground empty:hidden md:text-right"
-      >
-        {notice}
-      </p>
     </li>
   );
 }
 
 export function SavedJobs() {
-  const { rows, today, temporary, removeSaved } = useSavedJobs();
-
+  const { rows: bookmarks, today, temporary, removeSaved, restoreSaved } = useSavedJobs();
+  const { byJob } = useApplications();
+  const rows = bookmarks.map(row => {
+    const receipt = byJob.get(row.job.id);
+    return receipt ? { ...row, application: receipt.status, soon: false } : row;
+  });
   const [tab, setTab] = useState<Tab>("All");
   const [sort, setSort] = useState<Sort>("closing");
   const [message, setMessage] = useState("");
+  const [pending, setPending] = useState<SavedRow | null>(null);
+  const [undoRow, setUndoRow] = useState<SavedRow | null>(null);
+  const [ghost, setGhost] = useState<{ row: SavedRow; index: number } | null>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const undoButton = useRef<HTMLButtonElement>(null);
 
   const visible = selectSaved(rows, tab, sort);
+  const warning = selectSaved(rows, "Not applied", "closing").find((row) => row.soon);
+  const displayed = visible.map((row) => ({ row, leaving: false }));
+  if (ghost && !visible.some((row) => row.job.id === ghost.row.job.id)) {
+    displayed.splice(Math.min(ghost.index, displayed.length), 0, { row: ghost.row, leaving: true });
+  }
 
-  const warning = selectSaved(
-    rows,
-    "Not applied",
-    "closing"
-  ).find((row) => row.soon);
+  useEffect(() => () => { if (leaveTimer.current) clearTimeout(leaveTimer.current); }, []);
+  useEffect(() => { if (undoRow) undoButton.current?.focus(); }, [undoRow]);
+
+  function clearGhost() {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+    leaveTimer.current = null;
+    setGhost(null);
+  }
+
+  function changeTab(next: Tab) {
+    clearGhost();
+    setTab(next);
+  }
+
+  function confirmRemove() {
+    if (!pending) return;
+    const current = rows.find((row) => row.job.id === pending.job.id && row.savedAt === pending.savedAt);
+    setPending(null);
+    if (!current) {
+      setMessage("The bookmark has already changed.");
+      heading.current?.focus();
+      return;
+    }
+    clearGhost();
+    const index = visible.findIndex((row) => row.job.id === current.job.id);
+    if (index >= 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setGhost({ row: current, index });
+      leaveTimer.current = setTimeout(() => {
+        setGhost(null);
+        leaveTimer.current = null;
+      }, 180);
+    }
+    removeSaved(current.job.id);
+    setUndoRow(current);
+    setMessage(`${rowTitle(current)} removed from saved jobs.`);
+  }
+
+  function undo() {
+    if (!undoRow) return;
+    clearGhost();
+    const restored = restoreSaved({ id: undoRow.job.id, savedAt: undoRow.savedAt });
+    setMessage(restored ? `${rowTitle(undoRow)} is saved again.` : "This bookmark is no longer eligible for retention.");
+    setUndoRow(null);
+    heading.current?.focus();
+  }
 
   return (
-    <div className="space-y-4 pb-8">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <div className="space-y-5 pb-8">
+      <header
+  className="
+    flex flex-wrap items-end justify-between gap-4
+    rounded-xl border border-border
+    bg-linear-to-br from-surface via-surface to-primary/5
+    p-4 sm:p-6
+  "
+>
         <div>
+          <p className="type-body-sm text-secondary-foreground">Candidate portal / Saved jobs</p>
+          <h1 ref={heading} tabIndex={-1} className="rq-focus type-page-title mt-2">Saved jobs</h1>
           <p className="type-body-sm text-secondary-foreground">
-            Candidate portal / Saved jobs
-          </p>
-
-          <h1 className="type-page-title">Saved jobs</h1>
-
-          <p className="type-body-sm text-secondary-foreground">
-            {temporary
-              ? "Storage unavailable. Bookmarks last until reload."
-              : "Bookmarks are saved in this browser."}{" "}
-            Jobs, scores and applications are demo data.
+            {temporary ? "Storage unavailable. Bookmarks last until reload." : "Bookmarks are saved in this browser."} Jobs, scores and applications are demo data.
           </p>
         </div>
-
-        <Link
-          href="/jobs"
-          className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-md border border-border bg-surface px-4 text-sm font-semibold hover:bg-surface-secondary"
-        >
-          Browse more jobs
+        <Link href="/jobs" className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold hover:border-primary/40 hover:bg-primary/5 motion-safe:transition-colors">
+          Browse more jobs <ArrowRight aria-hidden size={16} />
         </Link>
       </header>
 
       {warning && warning.job.status === "published" && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/50 bg-warning/10 px-5 py-4">
-          <Clock aria-hidden size={18} />
-
-          <p className="grow basis-64">
-            <strong>
-              {warning.job.title} at {warning.job.company} closes{" "}
-              {warning.days === 0
-                ? "today"
-                : warning.days === 1
-                  ? "tomorrow"
-                  : `in ${warning.days} days`}
-              .
-            </strong>{" "}
-            No demo application yet.
+        <div className={`flex flex-wrap items-center gap-3 rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-[13px] ${motion.enter}`}>
+          <span className="shrink-0 text-warning-text"><Clock aria-hidden size={19} /></span>
+          <p className="min-w-0 grow basis-64 wrap-anywhere">
+            <strong className="text-warning-text">{warning.job.title} at {warning.job.company} closes {warning.days === 0 ? "today" : warning.days === 1 ? "tomorrow" : `in ${warning.days} days`}.</strong>{" "}No demo application yet.
           </p>
-
-          <Link
-            className="rq-focus font-semibold text-primary-hover hover:underline"
-            href={`/jobs/${warning.job.id}`}
-          >
-            View job →
-          </Link>
+          <Link className="rq-focus font-semibold text-primary-hover hover:underline" href={`/jobs/${warning.job.id}`}>View job →</Link>
         </div>
       )}
 
-      <span className="sr-only" role="status">
-        {message}
-      </span>
+      <div className={message ? `flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3 shadow-sm ${motion.enter}` : "sr-only"}>
+        <p role="status" className="min-w-0 flex-1 text-[13px] text-secondary-foreground">{message}</p>
+        {undoRow && (
+          <div className="flex items-center gap-2">
+            <button ref={undoButton} type="button" onClick={undo} className="rq-focus inline-flex min-h-11 items-center gap-2 rounded-md bg-primary/5 px-3 font-semibold text-primary hover:bg-primary/10">
+              <Undo2 aria-hidden size={16} />Undo
+            </button>
+            <button type="button" aria-label="Dismiss removal message" onClick={() => { setUndoRow(null); setMessage(""); heading.current?.focus(); }} className="rq-focus grid size-11 place-items-center rounded-md text-secondary-foreground hover:bg-surface-secondary">
+              <X aria-hidden size={18} />
+            </button>
+          </div>
+        )}
+      </div>
 
-      {!today ? (
-        <Skeleton className="h-64" />
-      ) : (
-        <Card className="rounded-lg shadow-none">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
-            <div
-              role="group"
-              aria-label="Filter saved jobs"
-              className="flex flex-wrap gap-1 rounded-lg bg-surface-secondary p-1"
-            >
-              {tabs.map((name) => (
-                <Button
-                  key={name}
-                  size="sm"
-                  variant="ghost"
-                  aria-pressed={name === tab}
-                  className="text-secondary-foreground aria-pressed:bg-surface aria-pressed:text-navy aria-pressed:shadow-sm"
-                  onClick={() => setTab(name)}
-                >
-                  {name} ({selectSaved(rows, name, sort).length})
-                </Button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2 text-secondary-foreground">
-              Sort by
-
-              <Select
-                aria-label="Sort by"
-                className="border-border text-sm"
-                value={sort}
-                onChange={(event) =>
-                  setSort(event.target.value as Sort)
-                }
-                options={[
-                  {
-                    value: "closing",
-                    label: "Closing date",
-                  },
-                  {
-                    value: "recent",
-                    label: "Recently saved",
-                  },
-                  {
-                    value: "match",
-                    label: "Demo match",
-                  },
-                ]}
-              />
+      {!today ? <Skeleton className="h-64" /> : (
+        <div className="@container rounded-xl border border-border bg-surface">
+          <div className="border-b border-border p-3 sm:px-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div role="group" aria-label="Filter saved jobs" className="grid w-full grid-cols-2 gap-1 rounded-xl bg-surface-secondary p-1 @min-[29rem]:flex @min-[29rem]:w-auto @min-[29rem]:flex-wrap">
+                {tabs.map((name) => (
+                  <Button key={name} size="sm" variant="ghost" aria-pressed={name === tab}
+                    className="min-h-10 rounded-lg px-2 text-[13px] @min-[29rem]:px-3 text-secondary-foreground aria-pressed:bg-surface aria-pressed:text-primary-hover aria-pressed:shadow-sm motion-safe:transition-colors motion-safe:duration-fast"
+                    onClick={() => changeTab(name)}>
+                    {name} ({selectSaved(rows, name, sort).length})
+                  </Button>
+                ))}
+              </div>
+              <div className="flex max-w-full flex-wrap items-center gap-2 text-sm text-secondary-foreground">
+                Sort by
+                <Select aria-label="Sort by" className="border-border text-sm" value={sort}
+                  onChange={(event) => { clearGhost(); setSort(event.target.value as Sort); }}
+                  options={[{ value: "closing", label: "Closing date" }, { value: "recent", label: "Recently saved" }, { value: "match", label: "Demo match" }]} />
+              </div>
             </div>
           </div>
 
-          {visible.length ? (
+          {displayed.length > 0 ? (
             <ul className="divide-y divide-border">
-              {visible.map((row) => (
-                <SavedItem
-                  key={row.job.id}
-                  row={row}
-                  remove={() => {
-                    removeSaved(row.job.id);
-
-                    setMessage(
-                      `${
-                        row.job.status === "published"
-                          ? row.job.title
-                          : "Closed job"
-                      } removed from saved jobs.`
-                    );
-                  }}
-                />
+              {displayed.map(({ row, leaving }) => (
+                <SavedItem key={row.job.id} row={row} leaving={leaving} remove={() => setPending(row)} />
               ))}
             </ul>
           ) : (
-            <EmptyState
-              title={emptyTitles[tab]}
-              action={
-                tab === "All" ? (
-                  <Link
-                    href="/jobs"
-                    className="rq-focus font-semibold text-primary"
-                  >
-                    Find jobs
-                  </Link>
-                ) : (
-                  <Button
-                    variant="outline"
-                    onClick={() => setTab("All")}
-                  >
-                    Show all saved jobs
-                  </Button>
-                )
-              }
-            />
+            <div className="p-5">
+              <div aria-hidden="true" className="mx-auto mb-3 grid size-12 place-items-center rounded-xl bg-primary/5 text-primary"><Bookmark size={24} /></div>
+              <EmptyState title={emptyTitles[tab]} action={tab === "All"
+                ? <Link href="/jobs" className="rq-focus font-semibold text-primary">Find jobs</Link>
+                : <Button variant="outline" onClick={() => changeTab("All")}>Show all saved jobs</Button>} />
+            </div>
           )}
-
-          <p className="border-t border-border px-4 py-3 text-secondary-foreground">
-            Saved jobs that close are kept here for 30 days.
-          </p>
-        </Card>
+          <p className="flex items-center gap-2 border-t border-border px-4 py-3 text-xs text-secondary-foreground"><Clock aria-hidden size={14} className="shrink-0" />Saved jobs that close are kept here for 30 days.</p>
+        </div>
       )}
+      {pending && <RemoveDialog row={pending} cancel={() => setPending(null)} confirm={confirmRemove} />}
     </div>
   );
 }

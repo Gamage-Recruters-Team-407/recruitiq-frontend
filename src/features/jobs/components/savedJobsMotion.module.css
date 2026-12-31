@@ -1,0 +1,27 @@
+.row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  transition: background-color 160ms ease;
+}
+.match { justify-self: end; }
+.actions { grid-column: 1 / -1; }
+
+@container (min-width: 35rem) {
+  .row { grid-template-columns: minmax(0, 1fr) 6rem 13rem; }
+  .actions { grid-column: auto; }
+}
+@container (min-width: 55rem) {
+  .row { grid-template-columns: minmax(0, 1fr) 10rem 6rem 13rem; }
+}
+
+@keyframes savedLeave {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(5px); }
+}
+.leaving { animation: savedLeave 180ms ease-in both; }
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--color-navy) 46%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .row { transition: none; }
+  .leaving { animation: none; }
+}

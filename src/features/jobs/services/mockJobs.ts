@@ -290,6 +290,39 @@ const jobs: Job[] = [
   },
 ];
 
+// Additional bookmarked listings for the 31 Dec 2026 demo. Fixed deadlines
+// let them expire naturally without changing the public search results.
+const frontend = jobs.find(({ id }) => id === "job-1")!;
+const savedExamples: Job[] = [
+  {
+    ...frontend, id: "saved-frontend", reference: "KS-2611",
+    company: "Kiteberry Studio", companyInitials: "KS",
+    publishedAt: "2026-12-26", closesAt: "2027-01-02",
+  },
+  {
+    ...frontend, id: "saved-senior", reference: "TS-2612",
+    title: "Senior Frontend Engineer", company: "Tidequill Systems", companyInitials: "TS",
+    seniority: "Senior", experienceMin: 5, experienceMax: 8,
+    publishedAt: "2026-12-18", closesAt: "2027-01-10",
+    responsibilities: ["Lead frontend architecture", "Mentor React developers"],
+    description: "Lead the development of accessible shipment tracking dashboards.",
+  },
+  {
+    ...frontend, id: "saved-full-stack", reference: "LL-2613",
+    title: "Full-Stack Developer", arrangement: "On-site",
+    publishedAt: "2026-12-12", closesAt: "2027-01-20",
+    mustHave: ["React", "Node.js"], niceToHave: ["SQL"], skills: ["React", "Node.js", "SQL"],
+    responsibilities: ["Build booking APIs", "Integrate checkout screens"],
+    description: "Develop booking services and the React screens that use them.",
+  },
+  {
+    ...frontend, id: "saved-junior", reference: "PR-2614",
+    title: "Junior Frontend Developer", company: "Palmwisp Retreats", companyInitials: "PR",
+    seniority: "Junior", experienceMin: 0, experienceMax: 2, location: "Kandy", arrangement: "On-site",
+    publishedAt: "2026-12-10", closesAt: "2026-12-25",
+  },
+];
+
 export function getPublishedJobs() {
   return jobs.filter((job) => job.status === "published");
 }
@@ -298,13 +331,14 @@ export function getPublishedJobs() {
 export function getBookmarkListings() {
   return [
     ...getPublishedJobs(),
+    ...savedExamples,
     ...jobs.filter((job) => job.status === "closed").map(({ id, closesAt }) => ({
       id, closesAt, status: "closed" as const,
     })),
   ];
 }
 
-export function getPublishedJobById(id: string, source: readonly Job[] = jobs) {
+export function getPublishedJobById(id: string, source: readonly Job[] = [...jobs, ...savedExamples]) {
   if (!id.trim()) return undefined;
 
   return source.find((job) => job.id === id && job.status === "published");

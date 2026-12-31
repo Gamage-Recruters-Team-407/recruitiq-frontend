@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Bookmark, List, MapPin, X } from "lucide-react";
 import { Button, Card, EmptyState, Input, Pagination, SearchInput, Select } from "@/components/ui";
-import { demo, demoScore } from "../services/demoCandidate";
+import { useApplications } from "../hooks/useApplications";
+import { demoScore } from "../services/demoCandidate";
 import type { Job } from "../types/job";
 import {
   facets, filterJobs, initialFilters, refineJobs, sortJobs, sortLabels, type Facet, type Order, type Selection,
@@ -35,7 +36,8 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
   const [page, setPage] = useState(1);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  const applied = jobs.filter((job) => demo[job.id]?.application);
+  const { byJob } = useApplications();
+  const applied = jobs.filter((job) => byJob.has(job.id));
   const visible = view === "applied" ? applied : jobs;
   const results = filterJobs(visible, { ...initialFilters, keyword: query.keyword })
     .filter((job) => job.location.toLowerCase().includes(query.location.toLowerCase()));
@@ -160,7 +162,7 @@ export function JobListing({ jobs }: { jobs: Job[] }) {
           <ul key={`${current}:${matches.slice(start, start + pageSize).map((job) => job.id).join(",")}`} className="space-y-3">
             {matches.slice(start, start + pageSize).map((job, index) => (
               <li key={job.id} className={motion.enter} style={{ animationDelay: `${index * 45}ms` }}>
-                <JobCard job={job} today={today} saved={saved.includes(job.id)} toggle={() => {
+                <JobCard job={job} application={byJob.get(job.id)?.status} today={today} saved={saved.includes(job.id)} toggle={() => {
                   toggleSaved(job.id);
                 }} />
               </li>

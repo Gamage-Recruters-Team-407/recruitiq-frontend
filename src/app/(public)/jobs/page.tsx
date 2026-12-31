@@ -3,12 +3,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { JobListing } from "@/features/jobs/components/JobListing";
 import { getPublishedJobs } from "@/features/jobs/services/mockJobs";
+import motion from "@/features/jobs/components/jobMotion.module.css";
 
 export const metadata = { title: "Find jobs | RecruitIQ" };
 
 export default function JobsPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-4 md:px-8">
+    <main className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${motion.detailsPageEnter}`}>
       <header className="mb-3">
         <Link
           href="/"

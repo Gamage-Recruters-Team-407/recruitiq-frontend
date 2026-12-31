@@ -16,9 +16,9 @@ const colors: Record<string, string> = {
   PR: "bg-teal-hover text-inverse",
 };
 
-type Props = { job: Job; today: string; saved: boolean; toggle: () => void };
+type Props = { application?: string; job: Job; today: string; saved: boolean; toggle: () => void };
 
-export function JobCard({ job, today, saved, toggle }: Props) {
+export function JobCard({ application, job, today, saved, toggle }: Props) {
   const profile = demo[job.id];
   return (
     <Card className="group relative isolate rounded-xl p-4 shadow-sm hover:border-primary/40 hover:shadow-md focus-within:border-primary/40 motion-safe:transition-[transform,box-shadow,border-color] motion-safe:duration-normal motion-safe:hover:-translate-y-0.5 sm:p-5">
@@ -33,8 +33,8 @@ export function JobCard({ job, today, saved, toggle }: Props) {
                 {job.title}
               </Link>
             </h3>
-            {profile?.application && <Badge variant="information">Demo · Applied · {profile.application}</Badge>}
-            {!profile?.application && closingSoon(job, today) && <Badge variant="warning">Closing soon</Badge>}
+            {application && <Badge variant="information">Demo &middot; Applied{application !== "Applied" && <> &middot; {application}</>}</Badge>}
+            {!application && closingSoon(job, today) && <Badge variant="warning">Closing soon</Badge>}
           </div>
           <p className="type-body-sm font-medium text-secondary-foreground">{job.company}</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-secondary-foreground [&_span]:flex [&_span]:items-center [&_span]:gap-1.5">
