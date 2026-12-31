@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { SavedJobs } from "@/features/jobs/components/SavedJobs";
+import motion from "@/features/jobs/components/jobMotion.module.css";
 
 export const metadata = {
   title: "Saved jobs | RecruitIQ",
@@ -8,7 +9,7 @@ export const metadata = {
 
 export default function SavedJobsPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl px-4 py-4 md:px-8">
+    <main className={`mx-auto w-full max-w-7xl px-4 pb-12 pt-4 md:px-8 ${motion.detailsPageEnter}`}>
       <header className="mb-3">
         <Link
           href="/"

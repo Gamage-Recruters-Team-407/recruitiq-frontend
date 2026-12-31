@@ -30,5 +30,6 @@ async function JobDetailsContent({ params }: Pick<PageProps<"/jobs/[id]">, "para
   const job = getPublishedJobById(id);
   if (!job) notFound();
 
-  return <JobDetails job={job} related={similarJobs(job, getPublishedJobs())} />;
+  // Candidate skills and screening questions will be supplied by approved data adapters.
+  return <JobDetails key={job.id} job={job} related={similarJobs(job, getPublishedJobs())} />;
 }

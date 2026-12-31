@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { localDay, readBookmarks, savedRows, selectSaved, tabs } from "../../src/features/jobs/utils/savedJobs.ts";
 
+import { bookmarkProfiles } from "../../src/features/jobs/services/demoCandidate.ts";
+import { getBookmarkListings, getPublishedJobById } from "../../src/features/jobs/services/mockJobs.ts";
+
 const today = "2026-12-30";
 const stamp = "2026-12-29T10:00:00.000Z";
 const jobs = [
@@ -72,4 +75,30 @@ test("retains the newest duplicate and handles absent or malformed storage", () 
   const raw = JSON.stringify([{ id: "a", savedAt: stamp }, bookmarks[0]]);
   assert.deepEqual(readBookmarks(raw, [], stamp), [{ id: "a", savedAt: stamp }]);
   for (const invalid of [null, "{", "{}"]) assert.deepEqual(readBookmarks(invalid, bookmarks, stamp), bookmarks);
+});
+
+test("fresh demo bookmarks resolve to matching details and four distinct states", () => {
+  const listings = getBookmarkListings();
+  const defaults = Object.keys(bookmarkProfiles).filter((id) => bookmarkProfiles[id].saved).map((id) => {
+    const job = getPublishedJobById(id);
+    assert.deepEqual(job, listings.find((item) => item.id === id));
+    assert.ok(job.publishedAt < job.closesAt && job.publishedAt <= "2026-12-31");
+    return { id, savedAt: new Date(job.publishedAt).toISOString() };
+  });
+  const seeded = savedRows(defaults, listings, bookmarkProfiles, "2026-12-31");
+  assert.deepEqual(tabs.map((tab) => selectSaved(seeded, tab, "closing").length), [4, 1, 2, 1]);
+  assert.deepEqual(selectSaved(seeded, "All", "closing").map((row) =>
+    [row.job.title, row.match, row.application, row.soon, row.days]), [
+    ["Frontend Engineer", 84, undefined, true, 2],
+    ["Senior Frontend Engineer", 92, "Under review", false, 10],
+    ["Full-Stack Developer", 81, "Interview", false, 20],
+    ["Junior Frontend Developer", 76, undefined, false, -6],
+  ]);
+});
+
+test("the junior demo bookmark expires after exactly 30 closed days", () => {
+  const records = [{ id: "saved-junior", savedAt: stamp }];
+  const retained = (day) => savedRows(records, getBookmarkListings(), bookmarkProfiles, day);
+  assert.equal(retained("2027-01-24")[0].closed, true);
+  assert.deepEqual(retained("2027-01-25"), []);
 });

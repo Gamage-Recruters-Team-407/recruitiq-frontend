@@ -2,10 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import {
-  getSnapshot, removeSaved, serverSnapshot, subscribe, toggleSaved,
+  getSnapshot, removeSaved, restoreSaved, serverSnapshot, subscribe, toggleSaved,
 } from "../services/demoBookmarks";
 
 export function useSavedJobs() {
   const state = useSyncExternalStore(subscribe, getSnapshot, () => serverSnapshot);
-  return { ...state, removeSaved, toggleSaved };
+  return { ...state, removeSaved, restoreSaved, toggleSaved };
 }
