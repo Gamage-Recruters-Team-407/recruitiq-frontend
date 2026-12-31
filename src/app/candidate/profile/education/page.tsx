@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { CandidateLayout } from "@/app/candidate/CandidateLayout";
 import {
@@ -10,6 +10,7 @@ import {
   Pencil,
   Trash2,
   Info,
+  X,
 } from "lucide-react";
 
 import {
@@ -54,14 +55,24 @@ const qualificationOptions = [
   "Other",
 ];
 
+const inputClass = "min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-normal outline-none placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+
 export default function EducationPage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [education, setEducation] = useState<Education[]>([]);
   const [form, setForm] = useState<Education>(emptyEducation);
 
+  const [showDemo, setShowDemo] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteItem, setDeleteItem] = useState<Education | null>(null);
+  const editPanel = modalOpen && Boolean(form.id);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!editPanel) return;
+    panelRef.current?.scrollIntoView({ block: "nearest" });
+    panelRef.current?.focus({ preventScroll: true });
+  }, [editPanel]);
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -130,7 +141,7 @@ export default function EducationPage() {
   }
 
   function saveRecords(records: Education[]) {
-    if (!user || user.role !== "JOB_SEEKER") {
+    if (!user || user.role !== "JOB_SEEKER" || !user.isActive || getStoredUser()?.id !== user.id) {
       setError("Please sign in as a candidate.");
       return false;
     }
@@ -207,6 +218,7 @@ export default function EducationPage() {
     );
 
     if (saveRecords(updatedRecords)) {
+      if (form.id === deleteItem.id) closeModal();
       setDeleteItem(null);
       setMessage("Qualification removed successfully.");
     }
@@ -216,10 +228,110 @@ export default function EducationPage() {
     (a, b) => Number(b.year) - Number(a.year)
   );
 
+  const educationForm = (
+        <form onSubmit={handleSave} className={editPanel ? "space-y-4" : "flex min-h-0 flex-col"}>
+          <div className={editPanel ? "space-y-3" : "min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 pb-1 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent]"}>
+
+          <Input
+            className={inputClass + " h-10!"}
+            label="Institution"
+            required
+            value={form.institution}
+            placeholder="e.g. Open University of Sri Lanka"
+            onChange={(event) =>
+              updateField("institution", event.target.value)
+            }
+          />
+
+          <label className="grid gap-1 text-sm font-medium">
+
+            <span>Degree / qualification level <span aria-hidden="true" className="text-red-600">*</span></span>
+
+            <select
+              required
+              value={form.qualification}
+              onChange={(event) =>
+                updateField("qualification", event.target.value)
+              }
+              className={inputClass}
+            >
+
+              <option value="">Select qualification</option>
+
+              {qualificationOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+
+            </select>
+
+          </label>
+
+          <Input
+            className={inputClass + " h-10!"}
+            label="Field of study"
+            required
+            value={form.field}
+            placeholder="e.g. Software Engineering"
+            onChange={(event) =>
+              updateField("field", event.target.value)
+            }
+          />
+
+          <div className={editPanel ? "grid gap-3" : "grid gap-3 sm:grid-cols-2"}>
+            <Input
+            className={inputClass + " h-10!"}
+            label="Graduation year"
+            type="text"
+            required
+            inputMode="numeric"
+            maxLength={4}
+            value={form.year}
+            placeholder="YYYY"
+            onChange={(event) =>
+            updateField("year", event.target.value)}
+          />
+
+            <Input
+            className={inputClass + " h-10!"}
+              label="GPA / Honours"
+              value={form.gpa}
+              placeholder="Optional"
+              onChange={(event) =>
+                updateField("gpa", event.target.value)
+              }
+            />
+
+          </div>
+
+          {error && (
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+
+          <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">Qualifications are saved as a draft in this browser tab.</p>
+          </div>
+          <div className={"flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 " + (editPanel ? "" : "mt-3")}>
+
+            <Button variant="outline" onClick={closeModal}>
+              Cancel
+            </Button>
+
+            <Button type="submit">
+              {form.id ? "Save changes" : "Add qualification"}
+            </Button>
+
+          </div>
+
+        </form>
+  );
+
   return (
     <CandidateLayout user={user} loading={loading}>
       {loading ? (
-            <Card className="p-5">
+            <Card className="p-5 shadow-sm">
               <p role="status">Loading qualifications...</p>
             </Card>
           ) : !user || user.role !== "JOB_SEEKER" ? (
@@ -238,14 +350,16 @@ export default function EducationPage() {
 
               {/* Page heading */}
 
-              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
 
                 <div>
-                  <p className="mb-1 text-xs text-slate-500">
-                    Candidate portal / Education
-                  </p>
+                  <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <Link href="/candidate/dashboard" className="font-medium text-blue-700 underline-offset-2 hover:underline">Candidate portal</Link>
+                    <span aria-hidden="true">/</span>
+                    <span aria-current="page">Education</span>
+                  </nav>
 
-                  <h1 className="text-2xl font-bold tracking-tight text-[#101d36]">
+                  <h1 className="type-page-title mt-2">
                     Educational qualifications
                   </h1>
 
@@ -282,9 +396,25 @@ export default function EducationPage() {
 
                 <div className="space-y-4">
 
+                  {sortedEducation.length === 0 && showDemo && (
+                    <Card className="space-y-3 p-4 sm:p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="font-semibold">Sample qualifications · Demo</h2>
+                        <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setShowDemo(false)}>Hide demo</button>
+                      </div>
+                      <p className="text-xs text-slate-500">Examples only. They are not included in your saved qualifications.</p>
+                      {[{ title: "BSc (Hons) in Software Engineering", school: "Example University", detail: "Graduated 2021 · GPA 3.62" }, { title: "G.C.E. Advanced Level — Physical Science", school: "Example College", detail: "Graduation year needs confirmation" }].map(item => (
+                        <div key={item.title} className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                          <div className="rounded-lg bg-blue-50 p-3 text-blue-600"><GraduationCap size={20} /></div>
+                          <div><p className="font-semibold text-sm">{item.title} <span className="ml-1 rounded-full bg-purple-50 px-2 py-1 text-[10px] text-purple-700">Demo</span></p><p className="text-sm text-slate-500">{item.school}</p><p className="mt-1 text-xs text-slate-500">{item.detail}</p></div>
+                        </div>
+                      ))}
+                    </Card>
+                  )}
+                  {sortedEducation.length === 0 && !showDemo && <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setShowDemo(true)}>Show demo examples</button>}
                   {sortedEducation.length === 0 ? (
 
-                    <Card className="p-10 text-center">
+                    <Card className="p-10 text-center shadow-sm">
 
                       <div className="mx-auto mb-4 grid size-14 place-items-center rounded-xl bg-blue-50 text-blue-600">
                         <GraduationCap size={28} />
@@ -311,7 +441,7 @@ export default function EducationPage() {
                   ) : (
 
                     sortedEducation.map((item) => (
-                      <Card key={item.id} className="p-5">
+                      <Card key={item.id} className={`dev07-action-card p-5 shadow-sm ${editPanel && form.id === item.id ? "border-blue-400 ring-1 ring-blue-100" : ""}`}>
 
                         <div className="flex items-start gap-3">
 
@@ -350,6 +480,7 @@ export default function EducationPage() {
                             <Button
                               size="sm"
                               variant="outline"
+                              className="transition-colors hover:border-blue-300 hover:bg-blue-50"
                               aria-label="Edit qualification"
                               onClick={() => openEdit(item)}
                             >
@@ -359,6 +490,7 @@ export default function EducationPage() {
                             <Button
                               size="sm"
                               variant="outline"
+                              className="transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700"
                               aria-label="Delete qualification"
                               onClick={() => setDeleteItem(item)}
                             >
@@ -383,7 +515,7 @@ export default function EducationPage() {
                     Add another qualification
                   </button>
 
-                  <Card className="p-5">
+                  <Card className="p-5 shadow-sm">
 
                     <h2 className="mb-3 text-sm font-bold">
                       How your education is used
@@ -433,9 +565,18 @@ export default function EducationPage() {
 
                 </div>
 
-                <aside className="space-y-4">
+                <aside className={editPanel ? "order-first space-y-4 xl:order-none" : "space-y-4"}>
+                  {editPanel && (
+                    <div ref={panelRef} tabIndex={-1} className="rounded-xl border border-blue-200 bg-white p-4 shadow-sm outline-none">
+                      <div className="mb-4 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2"><span className="rounded-lg bg-blue-50 p-2 text-blue-600"><Pencil size={16}/></span><h2 className="font-semibold">Edit qualification</h2></div>
+                        <Button variant="ghost" size="sm" onClick={closeModal} aria-label="Close edit panel"><X size={16}/></Button>
+                      </div>
+                      {educationForm}
+                    </div>
+                  )}
 
-                  <Card className="p-5">
+                  <Card className="p-5 shadow-sm">
 
                     <h2 className="text-sm font-bold">
                       Education summary
@@ -470,102 +611,14 @@ export default function EducationPage() {
       {/* Add and edit qualification modal */}
 
       <Modal
-        open={modalOpen}
+        open={modalOpen && !editPanel}
         onClose={closeModal}
-        title={form.id ? "Edit qualification" : "Add qualification"}
+        title={<span className="flex items-center gap-3"><span className="rounded-lg bg-blue-50 p-2 text-blue-600"><GraduationCap size={20}/></span>Add qualification</span>}
+        className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden border border-slate-200 p-4 sm:p-5 [&>div:first-child]:shrink-0 [&>p]:shrink-0 [&>div:last-child]:flex [&>div:last-child]:min-h-0 [&>div:last-child]:flex-col"
         description="Enter your educational qualification details."
       >
 
-        <form onSubmit={handleSave} className="space-y-4">
-
-          <Input
-            label="Institution"
-            required
-            value={form.institution}
-            placeholder="e.g. Open University of Sri Lanka"
-            onChange={(event) =>
-              updateField("institution", event.target.value)
-            }
-          />
-
-          <label className="grid gap-1 text-sm font-medium">
-
-            Degree / qualification level *
-
-            <select
-              required
-              value={form.qualification}
-              onChange={(event) =>
-                updateField("qualification", event.target.value)
-              }
-              className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500"
-            >
-
-              <option value="">Select qualification</option>
-
-              {qualificationOptions.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-
-            </select>
-
-          </label>
-
-          <Input
-            label="Field of study"
-            required
-            value={form.field}
-            placeholder="e.g. Software Engineering"
-            onChange={(event) =>
-              updateField("field", event.target.value)
-            }
-          />
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input 
-            label="Graduation year"
-            type="text"
-            required
-            inputMode="numeric"
-            maxLength={4}
-            value={form.year}
-            placeholder="YYYY"
-            onChange={(event) =>
-            updateField("year", event.target.value)}
-          />
-
-            <Input
-              label="GPA / Honours"
-              value={form.gpa}
-              placeholder="Optional"
-              onChange={(event) =>
-                updateField("gpa", event.target.value)
-              }
-            />
-
-          </div>
-
-          {error && (
-            <p role="alert" className="text-sm text-red-600">
-              {error}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-
-            <Button variant="outline" onClick={closeModal}>
-              Cancel
-            </Button>
-
-            <Button type="submit">
-              {form.id ? "Save changes" : "Add qualification"}
-            </Button>
-
-          </div>
-
-        </form>
+        {educationForm}
 
       </Modal>
 

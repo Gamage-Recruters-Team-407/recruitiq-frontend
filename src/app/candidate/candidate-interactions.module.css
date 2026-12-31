@@ -1,0 +1,111 @@
+/*
+ * DEV-07 content-only interaction rules.
+ * No global selectors and no Header/Sidebar/Footer.
+ * The existing page colors remain the source of truth.
+ */
+
+.content :where(button:not(:disabled), a[href], input:not(:disabled):not([readonly]), select:not(:disabled), textarea:not(:disabled):not([readonly])) {
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, filter 180ms ease, translate 180ms ease;
+}
+
+.content :where(button:not(:disabled), a[href], select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)) {
+  cursor: pointer;
+}
+
+.content :where(button:disabled, input:disabled, select:disabled, textarea:disabled) {
+  cursor: not-allowed;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* Buttons and button-styled links: restrained lift and contrast. */
+  .content button:not(:disabled):hover,
+  .content a[href][class*="inline-flex"]:hover {
+    filter: brightness(0.96);
+    box-shadow: 0 3px 9px rgb(15 23 42 / 0.13);
+    translate: 0 -1px;
+  }
+
+  .content button:not(:disabled):active,
+  .content a[href][class*="inline-flex"]:active {
+    translate: 0 0;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.10);
+  }
+
+  /* Ordinary text links, including View timeline and Manage links. */
+  .content a[href]:not([class*="inline-flex"]):hover {
+    color: #1d4ed8;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Editable input/select/textarea boundaries. Read-only email stays still. */
+  .content input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled):not([readonly]):hover,
+  .content select:not(:disabled):hover,
+  .content textarea:not(:disabled):not([readonly]):hover {
+    border-color: #93c5fd;
+  }
+
+  /* A lightly tinted border only for real management records with actions. */
+  .content :global(.dev07-action-card):hover {
+    border-color: #bfdbfe;
+    box-shadow: 0 5px 14px rgb(15 23 42 / 0.09);
+  }
+}
+
+.content :where(button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled)):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
+.content :global(.dev07-action-card) {
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+/* Focus feedback stays visible for keyboard users. */
+.content :where(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled):not([readonly]), select:not(:disabled), textarea:not(:disabled):not([readonly])):focus {
+  border-color: #60a5fa;
+}
+
+/* Scoped to the DEV-07 content wrapper, not the team's shared modal component. */
+@keyframes candidateDialogEnter {
+  from { opacity: 0; transform: translateY(4px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes candidateBackdropEnter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.content dialog[open] {
+  animation: candidateDialogEnter 180ms ease-out both;
+}
+
+.content dialog[open]::backdrop {
+  animation: candidateBackdropEnter 180ms ease-out both;
+}
+
+.content :global(.dev07-progress-fill) {
+  transition: width 200ms ease-out;
+}
+
+/* Static statistics, empty states and informational alerts do not move.
+   Respect the user's reduced-motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  .content :where(button, a, input, select, textarea),
+  .content :global(.dev07-action-card),
+  .content :global(.dev07-progress-fill) {
+    transition: none;
+    translate: none;
+  }
+
+  .content button:not(:disabled):hover,
+  .content a[href][class*="inline-flex"]:hover {
+    translate: none;
+  }
+
+  .content dialog[open],
+  .content dialog[open]::backdrop {
+    animation: none;
+  }
+}

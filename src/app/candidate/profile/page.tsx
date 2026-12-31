@@ -2,6 +2,10 @@
 
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { getStoredUser } from "@/features/auth/utils/session";
+import { authService } from "@/features/auth/services/authService";
+import { draftKey } from "@/features/candidate-profile/use-candidate-draft";
+import { isRecordList, totalExperience, type RecordItem } from "@/features/candidate-profile/record-utils";
 import { CandidateLayout } from "@/app/candidate/CandidateLayout";
 import {
   AlertTriangle,
@@ -31,47 +35,27 @@ type Profile = {
 type Language = { name: string; level: string };
 type Project = { name: string; description: string };
 
-const STORAGE_KEY = "dev07-candidate-profile";
-
 const initialProfile: Profile = {
-  fullName: "Demo Candidate",
-  headline: "Software Engineer",
-  email: "candidate@example.com",
-  phone: "+94 77 123 4567",
-  city: "Colombo",
-  country: "Sri Lanka",
-  workAuthorization: "Citizen — no sponsorship needed",
-  remotePreference: "Hybrid",
-  linkedin: "",
-  github: "",
-  portfolio: "",
-  summary: "Software engineering graduate interested in developing innovative software solutions."
+  fullName: "", headline: "", email: "", phone: "", city: "", country: "",
+  workAuthorization: "", remotePreference: "", linkedin: "", github: "", portfolio: "", summary: ""
 };
-
-const initialLanguages: Language[] = [
-  { name: "Sinhala", level: "Native" },
-  { name: "English", level: "Professional" }
-];
-
-const initialProjects: Project[] = [
-  {
-    name: "RecruitIQ",
-    description: "Candidate recruitment and profile management platform."
-  }
-];
+const initialLanguages: Language[] = [];
+const initialProjects: Project[] = [];
 
 function ProfileField({
   label,
   value,
   onChange,
   required,
-  type = "text"
+  type = "text",
+  readOnly = false
 }: {
   label: string;
   value: string;
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
   required?: boolean;
   type?: string;
+  readOnly?: boolean;
 }) {
   return (
     <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-800">
@@ -82,6 +66,7 @@ function ProfileField({
         value={value}
         onChange={onChange}
         required={required}
+        readOnly={readOnly}
       />
     </label>
   );
@@ -107,6 +92,7 @@ function ProfileSelect({
           value={value}
           onChange={onChange}
         >
+          <option value="">Select an option</option>
           {options.map(option => <option key={option}>{option}</option>)}
         </select>
         <ChevronDown className="pointer-events-none absolute right-2 top-2 size-4 text-slate-500" />
@@ -117,24 +103,28 @@ function ProfileSelect({
 
 function SectionCard({
   children,
-  className = ""
+  className = "",
+  id
 }: {
+  id?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <section className={`rounded-xl border border-slate-200 bg-white p-4 ${className}`}>
+    <section id={id} className={`scroll-mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}>
       {children}
     </section>
   );
 }
 
 export default function CandidateProfilePage() {
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [experienceMonths, setExperienceMonths] = useState(0);
   const [form, setForm] = useState<Profile>(initialProfile);
   const [savedForm, setSavedForm] = useState<Profile>(initialProfile);
 
-  const [relocate, setRelocate] = useState(true);
-  const [savedRelocate, setSavedRelocate] = useState(true);
+  const [relocate, setRelocate] = useState(false);
+  const [savedRelocate, setSavedRelocate] = useState(false);
 
   const [languages, setLanguages] = useState<Language[]>(initialLanguages);
   const [projects, setProjects] = useState<Project[]>(initialProjects);
@@ -143,7 +133,7 @@ export default function CandidateProfilePage() {
   const [savedProjects, setSavedProjects] = useState<Project[]>(initialProjects);
 
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"success" | "error">("success");
+  const [messageType, setMessageType] = useState<"success" | "error" | "notice">("success");
 
   const [addingLanguage, setAddingLanguage] = useState(false);
   const [addingProject, setAddingProject] = useState(false);
@@ -154,35 +144,91 @@ export default function CandidateProfilePage() {
   const [newDescription, setNewDescription] = useState("");
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (!stored) return;
-
-      const data = JSON.parse(stored);
-
-      if (data.form) {
-        setForm(data.form);
-        setSavedForm(data.form);
+    let active = true;
+    Promise.resolve().then(async () => {
+      if (!active) return;
+      try {
+        const cached = getStoredUser();
+        if (!cached?.isActive || cached.role !== "JOB_SEEKER") return;
+        let account = cached;
+        try {
+          const current = await authService.getMe();
+          if (current.id !== cached.id || !current.isActive || current.role !== "JOB_SEEKER") {
+            if (active) { setMessage("Please sign in again to access this profile."); setMessageType("error"); }
+            return;
+          }
+          account = current;
+        } catch {
+          if (active) { setMessage("Live account details unavailable; showing saved sign-in details."); setMessageType("notice"); }
+        }
+        if (!active || getStoredUser()?.id !== account.id) return;
+        setAccountId(account.id);
+        const raw = sessionStorage.getItem(draftKey("profile", account.id));
+        const data = raw ? JSON.parse(raw) : {};
+        const profile = { ...initialProfile };
+        for (const key of Object.keys(initialProfile) as (keyof Profile)[]) {
+          if (typeof data.form?.[key] === "string") profile[key] = data.form[key];
+        }
+        profile.fullName = account.name || profile.fullName;
+        profile.email = account.email || profile.email;
+        profile.phone = profile.phone || account.phone || "";
+        setForm(profile);
+        setSavedForm(profile);
+        const validLanguages: Language[] = Array.isArray(data.languages)
+          ? data.languages.filter((item: Language) => item && typeof item.name === "string" && typeof item.level === "string") : [];
+        setLanguages(validLanguages);
+        setSavedLanguages(validLanguages);
+        const projectRaw = sessionStorage.getItem(draftKey("projects", account.id));
+        const projectRecords: unknown = projectRaw ? JSON.parse(projectRaw) : [];
+        const projectList = isRecordList(projectRecords) ? projectRecords.map(item => ({name: item.name || "", description: item.description || ""})) : [];
+        setProjects(projectList);
+        setSavedProjects(projectList);
+        setRelocate(Boolean(data.relocate));
+        setSavedRelocate(Boolean(data.relocate));
+        const experienceRaw = sessionStorage.getItem(draftKey("experience", account.id));
+        const experience: unknown = experienceRaw ? JSON.parse(experienceRaw) : [];
+        if (isRecordList(experience)) {
+          setExperienceMonths(totalExperience(experience, new Date().toISOString().slice(0, 7)));
+        }
+      } catch {
+        setMessage("Could not load saved profile information.");
+        setMessageType("error");
       }
+    });
+    return () => { active = false; };
+  }, []);
 
-      if (Array.isArray(data.languages)) {
-        setLanguages(data.languages);
-        setSavedLanguages(data.languages);
-      }
+  useEffect(() => {
+    let frame = 0;
+    const observer = new MutationObserver(scrollToSection);
 
-      if (Array.isArray(data.projects)) {
-        setProjects(data.projects);
-        setSavedProjects(data.projects);
-      }
-
-      if (typeof data.relocate === "boolean") {
-        setRelocate(data.relocate);
-        setSavedRelocate(data.relocate);
-      }
-    } catch {
-      setMessage("Could not load saved profile information.");
-      setMessageType("error");
+    function scrollToSection() {
+      const id = window.location.hash.slice(1);
+      if (!id) return;
+      const target = document.getElementById(id);
+      if (!target) return;
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        target.scrollIntoView({ block: "start", behavior: "auto" });
+      });
     }
+
+    function handleHash() {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      if (!window.location.hash) return;
+      observer.observe(document.body, { childList: true, subtree: true });
+      scrollToSection();
+    }
+
+    handleHash();
+    window.addEventListener("hashchange", handleHash);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", handleHash);
+    };
   }, []);
 
   const setValue = (key: keyof Profile) =>
@@ -211,7 +257,7 @@ export default function CandidateProfilePage() {
 
     if (!form.fullName.trim() || !form.headline.trim() ||
         !form.email.trim() || !form.phone.trim() ||
-        !form.city.trim() || !form.summary.trim()) {
+        !form.city.trim() || !form.country.trim() || !form.summary.trim()) {
       setMessage("Please complete all required fields.");
       setMessageType("error");
       return;
@@ -230,15 +276,27 @@ export default function CandidateProfilePage() {
     }
 
     try {
-      const data = { form, languages, projects, relocate };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const account = getStoredUser();
+      if (!accountId || account?.id !== accountId || !account.isActive || account.role !== "JOB_SEEKER") throw new Error("Session changed");
+      const key = draftKey("projects", accountId);
+      const existingRaw = sessionStorage.getItem(key);
+      const existing: unknown = existingRaw ? JSON.parse(existingRaw) : [];
+      if (!isRecordList(existing)) throw new Error("Invalid project records");
+      const nextProjects: RecordItem[] = projects.map(item => {
+        const old = existing.find(record => record.name === item.name);
+        return { ...old, id: old?.id || crypto.randomUUID(), name: item.name,
+          role: old?.role || "", technologies: old?.technologies || "", start: old?.start || "",
+          end: old?.end || "", url: old?.url || "", description: item.description };
+      });
+      sessionStorage.setItem(draftKey("profile", accountId), JSON.stringify({ form, languages, relocate }));
+      sessionStorage.setItem(key, JSON.stringify(nextProjects));
 
       setSavedForm({ ...form });
       setSavedLanguages([...languages]);
       setSavedProjects([...projects]);
       setSavedRelocate(relocate);
 
-      setMessage("Your profile has been saved successfully on this browser.");
+      setMessage("Profile draft saved in this browser tab. Server integration is pending.");
       setMessageType("success");
     } catch {
       setMessage("Unable to save your profile. Please check browser storage.");
@@ -281,6 +339,7 @@ export default function CandidateProfilePage() {
     const name = newProject.trim();
 
     if (!name) return;
+    if (projects.some(item => item.name.toLowerCase() === name.toLowerCase())) { setMessage("This project has already been added."); setMessageType("error"); return; }
 
     setProjects(current => [
       ...current,
@@ -299,12 +358,16 @@ export default function CandidateProfilePage() {
 
   return (
     <CandidateLayout>
-      <div className="mx-auto max-w-[1240px]">
+      <div className="w-full space-y-4">
 
-              <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
                 <div>
-                  <p className="mb-1 text-xs text-slate-500">Candidate portal / Personal profile</p>
-                  <h1 className="text-2xl font-bold text-[#101d36]">Personal profile</h1>
+                  <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <Link href="/candidate/dashboard" className="font-medium text-blue-700 underline-offset-2 hover:underline">Candidate portal</Link>
+                    <span aria-hidden="true">/</span>
+                    <span aria-current="page">Personal profile</span>
+                  </nav>
+                  <h1 className="type-page-title mt-2">Personal profile</h1>
                   <p className="text-sm text-slate-500">
                     Your contact details, preferences and summary. Fields marked * are required.
                   </p>
@@ -324,7 +387,7 @@ export default function CandidateProfilePage() {
                 <p role="status" className={`mb-3 rounded-md border px-3 py-2 text-sm ${
                   messageType === "success"
                     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-red-200 bg-red-50 text-red-800"
+                    : messageType === "notice" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-red-200 bg-red-50 text-red-800"
                 }`}>
                   {message}
                 </p>
@@ -333,7 +396,7 @@ export default function CandidateProfilePage() {
               <form id="profile-form" onSubmit={save} className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_290px]">
 
                 <div className="space-y-3">
-                  <SectionCard>
+                  <SectionCard id="personal-details">
                     <div className="mb-3 flex items-center gap-2.5">
                       <span className="grid size-9 place-items-center rounded-full bg-[#101d36] text-xs font-semibold text-white">
                         {form.fullName.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase()}
@@ -347,14 +410,14 @@ export default function CandidateProfilePage() {
                     <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">
                       <ProfileField label="Full name" required value={form.fullName} onChange={setValue("fullName")} />
                       <ProfileField label="Headline / target role" required value={form.headline} onChange={setValue("headline")} />
-                      <ProfileField label="Email" required type="email" value={form.email} onChange={setValue("email")} />
+                      <ProfileField label="Email" required readOnly type="email" value={form.email} onChange={setValue("email")} />
                       <ProfileField label="Phone number" required type="tel" value={form.phone} onChange={setValue("phone")} />
                       <ProfileField label="City" required value={form.city} onChange={setValue("city")} />
                       <ProfileSelect label="Country" value={form.country} options={["Sri Lanka", "India", "Australia", "United Kingdom", "United States"]} onChange={setValue("country")} />
                     </div>
                   </SectionCard>
 
-                  <SectionCard>
+                  <SectionCard id="work-preferences">
                     <h2 className="mb-3 text-sm font-bold">Work preferences</h2>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <ProfileSelect label="Work authorization" value={form.workAuthorization} options={["Citizen — no sponsorship needed", "Sponsorship needed", "Work permit"]} onChange={setValue("workAuthorization")} />
@@ -366,7 +429,7 @@ export default function CandidateProfilePage() {
                     </label>
                   </SectionCard>
 
-                  <SectionCard>
+                  <SectionCard id="professional-links">
                     <h2 className="mb-1 text-sm font-bold">Professional links</h2>
                     <p className="mb-3 text-xs text-slate-500">Optional</p>
                     <div className="grid gap-3 sm:grid-cols-3">
@@ -376,9 +439,10 @@ export default function CandidateProfilePage() {
                     </div>
                   </SectionCard>
 
-                  <SectionCard>
+                  <SectionCard id="professional-summary">
                     <h2 className="mb-1 text-sm font-bold">Professional summary *</h2>
                     <p className="mb-3 text-xs text-slate-500">Tell employers about your experience and strengths.</p>
+                    {!form.summary && <p className="mb-2 rounded-md bg-purple-50 p-2 text-xs text-purple-700"><strong>Demo example:</strong> Software engineer interested in building accessible web applications. This sample is not saved to your profile.</p>}
                     <textarea
                       value={form.summary}
                       onChange={setValue("summary")}
@@ -391,7 +455,7 @@ export default function CandidateProfilePage() {
                   </SectionCard>
 
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <SectionCard>
+                    <SectionCard id="languages">
                       <div className="mb-3 flex items-center justify-between">
                         <h2 className="text-sm font-bold">Languages</h2>
                         {!addingLanguage && (
@@ -422,14 +486,14 @@ export default function CandidateProfilePage() {
                             <option>Native</option>
                           </select>
                           <div className="flex gap-2">
-                            <button type="button" onClick={addLanguage} disabled={!newLanguage.trim()} className="rounded bg-blue-600 px-3 py-1.5 text-xs text-white disabled:opacity-50">Add</button>
-                            <button type="button" onClick={() => setAddingLanguage(false)} className="rounded border px-3 py-1.5 text-xs">Cancel</button>
+                            <button type="button" onClick={addLanguage} disabled={!newLanguage.trim()} className="rounded bg-blue-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-blue-600">Add</button>
+                            <button type="button" onClick={() => setAddingLanguage(false)} className="rounded border px-3 py-1.5 text-xs transition-colors hover:bg-slate-50">Cancel</button>
                           </div>
                         </div>
                       )}
                     </SectionCard>
 
-                    <SectionCard>
+                    <SectionCard id="key-projects">
                       <div className="mb-3 flex items-center justify-between">
                         <h2 className="text-sm font-bold">Key projects</h2>
                         {!addingProject && (
@@ -458,8 +522,8 @@ export default function CandidateProfilePage() {
                           <input autoFocus value={newProject} onChange={e => setNewProject(e.target.value)} placeholder="Project name" className="h-8 w-full rounded border px-2 text-xs" />
                           <textarea value={newDescription} onChange={e => setNewDescription(e.target.value)} placeholder="Project description" rows={3} className="w-full rounded border px-2 py-1.5 text-xs" />
                           <div className="flex gap-2">
-                            <button type="button" onClick={addProject} disabled={!newProject.trim()} className="rounded bg-blue-600 px-3 py-1.5 text-xs text-white disabled:opacity-50">Add</button>
-                            <button type="button" onClick={() => setAddingProject(false)} className="rounded border px-3 py-1.5 text-xs">Cancel</button>
+                            <button type="button" onClick={addProject} disabled={!newProject.trim()} className="rounded bg-blue-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-blue-700 disabled:opacity-50 disabled:hover:bg-blue-600">Add</button>
+                            <button type="button" onClick={() => setAddingProject(false)} className="rounded border px-3 py-1.5 text-xs transition-colors hover:bg-slate-50">Cancel</button>
                           </div>
                         </div>
                       )}
@@ -471,13 +535,20 @@ export default function CandidateProfilePage() {
                   <SectionCard>
                     <h2 className="mb-3 text-sm font-bold">Profile completeness</h2>
                     <div className="flex items-center gap-3">
-                      <div className="grid size-12 place-items-center rounded-full border-[5px] border-slate-100 border-t-blue-600 text-xs font-bold">
-                        {percent}%
+                      <div
+                        role="img"
+                        aria-label={`Profile completeness: ${percent}%`}
+                        className="grid size-12 shrink-0 place-items-center rounded-full p-[5px]"
+                        style={{ background: `conic-gradient(#2563eb ${percent}%, #f1f5f9 0)` }}
+                      >
+                        <span className="grid size-full place-items-center rounded-full bg-white text-xs font-bold">
+                          {percent}%
+                        </span>
                       </div>
                       <p className="text-xs leading-relaxed text-slate-500">A complete profile helps AI match you more accurately.</p>
                     </div>
                     <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${percent}%` }} />
+                      <div className="dev07-progress-fill h-full rounded-full bg-blue-600" style={{ width: `${percent}%` }} />
                     </div>
                     <ul className="mt-3 space-y-1 text-xs text-amber-700">
                       {languages.length === 0 && <li className="flex gap-1"><AlertTriangle className="size-3" /> Add a language</li>}
@@ -488,15 +559,15 @@ export default function CandidateProfilePage() {
 
                   <SectionCard>
                     <h2 className="text-sm font-bold">Total experience</h2>
-                    <p className="mt-1 text-lg font-bold text-[#101d36]">Not calculated</p>
-                    <p className="text-xs leading-relaxed text-slate-500">Your total experience will be calculated from your work history.</p>
-                    <Link href="/candidate/profile/experience" className="mt-2 inline-block text-xs font-semibold text-blue-700 underline">View timeline</Link>
+                    <p className="mt-1 text-lg font-bold text-[#101d36]">{Math.floor(experienceMonths / 12)} yrs {experienceMonths % 12} mos</p>
+                    <p className="text-xs leading-relaxed text-slate-500">Calculated from work experience saved in this browser tab.</p>
+                    <Link href="/candidate/profile/experience" className="mt-2 inline-block text-xs font-semibold text-blue-700 underline transition-colors hover:text-blue-900">View timeline</Link>
                   </SectionCard>
 
                   <SectionCard>
                     <h2 className="text-sm font-bold">Profile status</h2>
                     <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
-                      <Check className="size-3" /> Profile available
+                      <Check className="size-3" /> Local profile draft
                     </span>
                     <dl className="mt-3 space-y-2 text-xs">
                       <div className="flex justify-between gap-2"><dt className="text-slate-500">Profile completion</dt><dd>{percent}%</dd></div>
@@ -508,9 +579,9 @@ export default function CandidateProfilePage() {
                   <SectionCard>
                     <h2 className="mb-3 text-sm font-bold">On this page</h2>
                     <ul className="space-y-3 text-xs">
-                      {["Personal & contact details", "Work preferences", "Professional links", "Professional summary", "Languages", "Key projects"].map(section => (
+                      {[["Personal & contact details", "personal-details"], ["Work preferences", "work-preferences"], ["Professional links", "professional-links"], ["Professional summary", "professional-summary"], ["Languages", "languages"], ["Key projects", "key-projects"]].map(([section, anchor]) => (
                         <li key={section} className="flex items-center gap-2">
-                          <Check className="size-3 text-emerald-600" />{section}
+                          <Check className="size-3 text-emerald-600" /><a href={`#${anchor}`} className="text-blue-700 hover:underline">{section}</a>
                         </li>
                       ))}
                     </ul>
@@ -519,7 +590,7 @@ export default function CandidateProfilePage() {
                   <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">
                     <p className="flex gap-2">
                       <Info className="mt-0.5 size-3.5 shrink-0" />
-                      Changes to your profile can improve your AI matching results. Your saved information is currently stored in this browser.
+                      Changes to your profile can improve your AI matching results. Your profile draft is stored in this browser tab only.
                     </p>
                   </div>
                 </aside>
