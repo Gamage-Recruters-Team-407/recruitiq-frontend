@@ -243,8 +243,8 @@ export default function CandidateDashboardPage() {
 
               {/* CV verification */}
 
-              <Card className="mt-4 flex flex-wrap items-center justify-between gap-4 p-4 transition-all duration-200 hover:shadow-lg hover:border-blue-300 motion-safe:hover:-translate-y-1">
-
+              
+              <Card className="mt-4 flex flex-wrap items-center justify-between gap-4 p-4">
                 <div className="flex items-center gap-3">
 
                   <div className="rounded-lg bg-purple-100 p-3 text-purple-600">
