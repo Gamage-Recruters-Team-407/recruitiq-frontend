@@ -1,9 +1,10 @@
-export default function Page() {
-  return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        upload
-      </h1>
-    </main>
-  );
+import type { Metadata } from "next";
+import { UploadCvClient } from "@/features/cv-management/components/UploadCvClient";
+
+export const metadata: Metadata = {
+  title: "Upload CV | RecruitIQ",
+};
+
+export default function UploadCvPage() {
+  return <UploadCvClient />;
 }

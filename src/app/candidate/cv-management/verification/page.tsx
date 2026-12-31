@@ -1,9 +1,16 @@
-export default function Page() {
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { VerifyCvClient } from "@/features/cv-management/components/review/VerifyCvClient";
+
+export const metadata: Metadata = {
+  title: "Review your CV | RecruitIQ",
+};
+
+// The page reads ?id= from the URL, so it needs a Suspense boundary.
+export default function CvVerificationPage() {
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        verification
-      </h1>
-    </main>
+    <Suspense fallback={null}>
+      <VerifyCvClient />
+    </Suspense>
   );
 }
