@@ -10,6 +10,7 @@ import {
   ReasonCodesResponseSchema,
   RescoreResponseSchema,
   SuggestedQuestionSchema,
+  extractReasonCodes,
   type CandidateEvaluation,
   type DecisionProfileResponse,
   type EvaluationHistoryResponse,
@@ -24,7 +25,7 @@ import {
   type SuggestedQuestion,
 } from "../types";
 import { apiRequest } from "./client";
-import { getEvaluationApiMode } from "./config";
+import { getDefaultTenantId, getEvaluationApiMode } from "./config";
 import {
   mockGetDecisionProfile,
   mockGetEvaluation,
@@ -37,6 +38,10 @@ import {
   mockUpdateQuestion,
   type RequestActor,
 } from "./mock-store";
+
+function resolveTenantId(actor?: RequestActor): string {
+  return actor?.tenantId || getDefaultTenantId();
+}
 
 function buildRankingQueryString(filters: RankingFilters): string {
   const resolved = RankingFiltersSchema.parse(filters);
@@ -67,6 +72,7 @@ export async function listRankingJobs(
   }
   return apiRequest("/jobs?includeRankingStats=true", z.array(JobRankingSummarySchema), {
     token: actor?.token,
+    tenantId: resolveTenantId(actor),
   });
 }
 
@@ -82,7 +88,7 @@ export async function getJobRankings(
   return apiRequest(
     `/jobs/${encodeURIComponent(jobId)}/rankings?${qs}`,
     RankedLeaderboardResponseSchema,
-    { token: actor?.token },
+    { token: actor?.token, tenantId: resolveTenantId(actor) },
   );
 }
 
@@ -96,7 +102,7 @@ export async function getEvaluationById(
   return apiRequest(
     `/evaluations/${encodeURIComponent(evaluationId)}`,
     CandidateEvaluationSchema,
-    { token: actor?.token },
+    { token: actor?.token, tenantId: resolveTenantId(actor) },
   );
 }
 
@@ -110,7 +116,7 @@ export async function getEvaluationHistory(
   return apiRequest(
     `/evaluations/${encodeURIComponent(evaluationId)}/history`,
     EvaluationHistoryResponseSchema,
-    { token: actor?.token },
+    { token: actor?.token, tenantId: resolveTenantId(actor) },
   );
 }
 
@@ -125,7 +131,12 @@ export async function submitEvaluationOverride(
   return apiRequest(
     `/evaluations/${encodeURIComponent(evaluationId)}/override`,
     EvaluationOverrideRecordSchema,
-    { method: "POST", body: payload, token: actor?.token },
+    {
+      method: "POST",
+      body: payload,
+      token: actor?.token,
+      tenantId: resolveTenantId(actor),
+    },
   );
 }
 
@@ -141,7 +152,12 @@ export async function updateSuggestedQuestion(
   return apiRequest(
     `/evaluations/${encodeURIComponent(evaluationId)}/questions/${encodeURIComponent(questionId)}`,
     SuggestedQuestionSchema,
-    { method: "PATCH", body: payload, token: actor?.token },
+    {
+      method: "PATCH",
+      body: payload,
+      token: actor?.token,
+      tenantId: resolveTenantId(actor),
+    },
   );
 }
 
@@ -155,7 +171,7 @@ export async function getDecisionProfile(
   return apiRequest(
     `/applications/${encodeURIComponent(applicationId)}/assessment-summary`,
     DecisionProfileResponseSchema,
-    { token: actor?.token },
+    { token: actor?.token, tenantId: resolveTenantId(actor) },
   );
 }
 
@@ -169,7 +185,11 @@ export async function triggerJobRescore(
   return apiRequest(
     `/jobs/${encodeURIComponent(jobId)}/rankings/rescore`,
     RescoreResponseSchema,
-    { method: "POST", token: actor?.token },
+    {
+      method: "POST",
+      token: actor?.token,
+      tenantId: resolveTenantId(actor),
+    },
   );
 }
 
@@ -184,5 +204,5 @@ export async function getOverrideReasonCodes(
     ReasonCodesResponseSchema,
     { token: actor?.token },
   );
-  return res.reason_codes;
+  return extractReasonCodes(res);
 }
