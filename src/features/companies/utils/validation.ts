@@ -26,8 +26,21 @@ export const COMPANY_SIZE_OPTIONS: readonly Option<CompanySize>[] = [
   { value: "1000+", label: "1,000+ employees" },
 ];
 
+export const BRAND_COLOR_SWATCHES = [
+  "#2563EB",
+  "#0D9488",
+  "#0F172A",
+  "#7C3AED",
+  "#059669",
+  "#DC2626",
+  "#D97706",
+] as const;
+
 const optionalUrl = z
-  .union([z.string().trim().url("Enter a valid URL (e.g. https://company.lk)"), z.literal("")])
+  .union([
+    z.string().trim().url("Enter a valid URL (e.g. https://company.lk)"),
+    z.literal(""),
+  ])
   .optional();
 
 export const registerCompanyFormSchema = z.object({
@@ -62,4 +75,48 @@ export const registerCompanyFormSchema = z.object({
   country: z.string().trim().max(100, "Country name is too long"),
 });
 
-export type RegisterCompanyFormValues = z.infer<typeof registerCompanyFormSchema>;
+export type RegisterCompanyFormValues = z.infer<
+  typeof registerCompanyFormSchema
+>;
+
+export const updateCompanyProfileFormSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(2, "Display name must be at least 2 characters")
+    .max(150, "Display name is too long"),
+  tagline: z.string().trim().max(160, "Tagline must be 160 characters or less"),
+  description: z
+    .string()
+    .trim()
+    .max(3000, "Description must be 3000 characters or less"),
+  industry: z.string().trim().min(2, "Please select an industry"),
+  companySize: z.enum(COMPANY_SIZES, {
+    message: "Please select a company size",
+  }),
+  website: optionalUrl,
+  address: z.string().trim().max(250, "Address is too long"),
+  city: z.string().trim().max(100, "City is too long"),
+  country: z.string().trim().max(100, "Country is too long"),
+  linkedin: optionalUrl,
+  twitter: optionalUrl,
+  facebook: optionalUrl,
+  github: optionalUrl,
+  brandColor: z
+    .union([
+      z
+        .string()
+        .trim()
+        .regex(
+          /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/,
+          "Enter a valid hex color (e.g. #2563EB)"
+        ),
+      z.literal(""),
+    ])
+    .optional(),
+  isPublic: z.boolean(),
+});
+
+export type UpdateCompanyProfileFormValues = z.infer<
+  typeof updateCompanyProfileFormSchema
+>;
