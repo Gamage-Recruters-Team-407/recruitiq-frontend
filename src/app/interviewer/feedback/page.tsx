@@ -3,6 +3,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { UnifiedDashboardLayout } from "@/components/layouts/UnifiedDashboardLayout";
 import { DEV21_API_BASE, DEMO_USERS, buildDev21Headers } from "@/features/scorecards/utils/dev21Auth";
 
 export default function InterviewerFeedbackIndexPage() {
@@ -34,6 +35,7 @@ export default function InterviewerFeedbackIndexPage() {
   }, []);
 
   return (
+    <UnifiedDashboardLayout role="interviewer">
     <div className="max-w-5xl mx-auto p-6 space-y-6">
       <div className="border-b pb-4">
         <h1 className="text-2xl font-bold text-slate-900">Consolidated Panel Feedback</h1>
@@ -63,5 +65,6 @@ export default function InterviewerFeedbackIndexPage() {
         </div>
       )}
     </div>
+    </UnifiedDashboardLayout>
   );
 }

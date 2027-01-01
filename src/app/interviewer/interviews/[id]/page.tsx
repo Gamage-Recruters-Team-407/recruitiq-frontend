@@ -1,9 +1,10 @@
 // src/app/interviewer/interviews/[id]/page.tsx
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { UnifiedDashboardLayout } from "@/components/layouts/UnifiedDashboardLayout";
 import {
   DEV21_API_BASE,
   DEMO_USERS,
@@ -44,7 +45,7 @@ const RECOMMENDATIONS = [
   { value: "STRONG_NO_HIRE", label: "Strong No Hire", color: "bg-rose-600 text-white" },
 ] as const;
 
-export default function InterviewAssessmentWorkspacePage() {
+function InterviewAssessmentWorkspaceContent() {
   const params = useParams<{ id: string }>();
   const interviewId = String(params?.id || "int-dev21-001");
 
@@ -724,5 +725,15 @@ export default function InterviewAssessmentWorkspacePage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function InterviewAssessmentWorkspacePage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-slate-500">Loading interview workspace...</div>}>
+      <UnifiedDashboardLayout role="interviewer">
+        <InterviewAssessmentWorkspaceContent />
+      </UnifiedDashboardLayout>
+    </Suspense>
   );
 }
