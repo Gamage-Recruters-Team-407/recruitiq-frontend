@@ -1,602 +1,728 @@
 // src/app/interviewer/interviews/[id]/page.tsx
 "use client";
 
-import React, { Suspense, useEffect, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import {
+  DEV21_API_BASE,
+  DEMO_USERS,
+  MockUser,
+  buildDev21Headers,
+  detectLiveJwtToken,
+} from "@/features/scorecards/utils/dev21Auth";
 
-// [SWAP WITH DEV-03]: Replace native buttons/cards with shared UI components
-// from DEV-03 (Dahami) once ready in src/components/ui/
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-
-type CompetencyRating = {
+interface CompetencyRating {
   competency: string;
   rating: number;
   justification: string;
-};
+}
 
-type SkillGapVerification = {
+interface SkillGapVerification {
   skillName: string;
   severity: string;
   evidence?: string;
   status: "VERIFIED" | "STILL_A_GAP" | "NOT_ASSESSED";
   notes: string;
-};
+}
 
-type InterviewQuestion = {
+interface InterviewQuestionItem {
   id: string;
   questionText: string;
   category: string;
-  targetSkillGap?: string | null;
-  evidenceUsed?: string | null;
-  expectedRubric?: string | null;
+  targetSkillGap: string | null;
+  evidenceUsed: string | null;
+  expectedRubric: string | null;
   source: "AI_GENERATED" | "BANK_FALLBACK" | "CUSTOM_EDITED";
   isEdited: boolean;
-};
+}
 
-function InterviewAssessmentContent() {
-  const params = useParams();
-  const interviewId = typeof params?.id === "string" ? params.id : "";
+const RECOMMENDATIONS = [
+  { value: "STRONG_HIRE", label: "Strong Hire", color: "bg-emerald-600 text-white" },
+  { value: "HIRE", label: "Hire", color: "bg-teal-600 text-white" },
+  { value: "NO_HIRE", label: "No Hire", color: "bg-amber-600 text-white" },
+  { value: "STRONG_NO_HIRE", label: "Strong No Hire", color: "bg-rose-600 text-white" },
+] as const;
 
-  // [SWAP WITH DEV-04]: Remove this mock user switcher once DEV-04 Auth Context is ready.
-  const [mockUser, setMockUser] = useState({
-    id: "panelist-1",
-    role: "INTERVIEWER",
-    name: "Kasun Perera",
-  });
+export default function InterviewAssessmentWorkspacePage() {
+  const params = useParams<{ id: string }>();
+  const interviewId = String(params?.id || "int-dev21-001");
 
-  // Page Data State
+  const [mockUser, setMockUser] = useState<MockUser>(DEMO_USERS[0]);
+  const [hasLiveAuth, setHasLiveAuth] = useState(false);
+
   const [loading, setLoading] = useState(true);
-  const [interviewInfo, setInterviewInfo] = useState<any>(null);
-  const [evaluationInfo, setEvaluationInfo] = useState<any>(null);
-  const [questions, setQuestions] = useState<InterviewQuestion[]>([]);
-  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
-  const [editingText, setEditingText] = useState("");
-  const [aiLoading, setAiLoading] = useState(false);
-  const [usedFallback, setUsedFallback] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ type: "success" | "warn" | "error"; text: string } | null>(null);
 
-  // Scorecard State
+  const [interview, setInterview] = useState<any>(null);
+  const [jobRequirements, setJobRequirements] = useState<any>(null);
+  const [skillGaps, setSkillGaps] = useState<any[]>([]);
+  const [evaluation, setEvaluation] = useState<any>(null);
+  const [questions, setQuestions] = useState<InterviewQuestionItem[]>([]);
+
+  // Question generation & inline editing
+  const [questionCount, setQuestionCount] = useState(5);
+  const [generating, setGenerating] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+  const [editingQId, setEditingQId] = useState<string | null>(null);
+  const [editingQText, setEditingQText] = useState("");
+  const [savingQ, setSavingQ] = useState(false);
+
+  // Scorecard state
   const [scorecardId, setScorecardId] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
-  const [ratings, setRatings] = useState<CompetencyRating[]>([]);
-  const [skillGaps, setSkillGaps] = useState<SkillGapVerification[]>([]);
-  const [recommendation, setRecommendation] = useState<string>("HIRE");
-  const [finalComments, setFinalComments] = useState<string>("");
+  const [competencyRatings, setCompetencyRatings] = useState<CompetencyRating[]>([]);
+  const [skillGapVerifications, setSkillGapVerifications] = useState<SkillGapVerification[]>([]);
+  const [recommendation, setRecommendation] = useState<string>("");
+  const [finalComments, setFinalComments] = useState("");
+  const [savingScorecard, setSavingScorecard] = useState(false);
+  const [submittingScorecard, setSubmittingScorecard] = useState(false);
 
-  // UI Alerts
-  const [saving, setSaving] = useState(false);
-  const [banner, setBanner] = useState<{ type: "success" | "error" | "info"; text: string } | null>(null);
-
-  const getHeaders = useCallback(
-    () => ({
-      "Content-Type": "application/json",
-      "x-mock-user-id": mockUser.id,
-      "x-mock-user-role": mockUser.role,
-      "x-mock-user-name": mockUser.name,
-    }),
-    [mockUser]
-  );
-
-  // Load interview briefing, AI questions, skill gaps, and current panelist's scorecard
-  const loadAssessmentData = useCallback(async () => {
-    if (!interviewId) return;
+  const loadWorkspace = useCallback(async () => {
     setLoading(true);
+    setError(null);
     setBanner(null);
     try {
-      const res = await fetch(`${API_BASE}/interviews/${interviewId}/questions`, {
-        headers: getHeaders(),
+      const res = await fetch(`${DEV21_API_BASE}/interviews/${interviewId}/questions`, {
+        headers: buildDev21Headers(mockUser),
+        credentials: "include",
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to load interview assessment.");
+      if (!res.ok) {
+        setError(data?.message || "Failed to load interview assessment workspace.");
+        return;
+      }
 
-      setInterviewInfo(data.interview);
-      setEvaluationInfo(data.candidateEvaluation);
+      setInterview(data.interview);
+      setJobRequirements(data.jobRequirements);
+      setSkillGaps(data.skillGaps || []);
+      setEvaluation(data.candidateEvaluation);
       setQuestions(data.questions || []);
-      setUsedFallback(
-        (data.questions || []).some((q: InterviewQuestion) => q.source === "BANK_FALLBACK")
-      );
 
-      if (data.myScorecard) {
-        setScorecardId(data.myScorecard.id);
-        setIsLocked(Boolean(data.myScorecard.isLocked));
-        setSubmittedAt(data.myScorecard.submittedAt);
-        setRatings(data.myScorecard.competencyRatings || []);
-        setSkillGaps(data.myScorecard.skillGapVerifications || []);
-        setRecommendation(data.myScorecard.recommendation || "HIRE");
-        setFinalComments(data.myScorecard.finalComments || "");
+      const existing = data.myScorecard;
+      const defaultCompetencies: string[] = data.jobRequirements?.competenciesToAssess || [
+        "Technical Proficiency",
+        "System Design & Architecture",
+        "Problem Solving",
+        "Communication & Collaboration",
+      ];
+
+      if (existing) {
+        setScorecardId(existing.id || existing._id);
+        setIsLocked(Boolean(existing.isLocked || existing.status === "SUBMITTED"));
+        setSubmittedAt(existing.submittedAt || null);
+        setCompetencyRatings(
+          existing.competencyRatings?.length
+            ? existing.competencyRatings
+            : defaultCompetencies.map((c) => ({ competency: c, rating: 3, justification: "" }))
+        );
+        setSkillGapVerifications(
+          existing.skillGapVerifications?.length
+            ? existing.skillGapVerifications
+            : (data.skillGaps || []).map((g: any) => ({
+                skillName: g.skillName,
+                severity: g.severity,
+                evidence: g.evidence,
+                status: "NOT_ASSESSED",
+                notes: "",
+              }))
+        );
+        setRecommendation(existing.recommendation || "");
+        setFinalComments(existing.finalComments || "");
       } else {
         setScorecardId(null);
         setIsLocked(false);
         setSubmittedAt(null);
-        setRatings(
-          (data.jobRequirements?.competenciesToAssess || []).map((comp: string) => ({
-            competency: comp,
-            rating: 3,
-            justification: "",
-          }))
+        setCompetencyRatings(
+          defaultCompetencies.map((c) => ({ competency: c, rating: 3, justification: "" }))
         );
-        setSkillGaps(
-          (data.skillGaps || []).map((gap: any) => ({
-            skillName: gap.skillName,
-            severity: gap.severity,
-            evidence: gap.evidence,
+        setSkillGapVerifications(
+          (data.skillGaps || []).map((g: any) => ({
+            skillName: g.skillName,
+            severity: g.severity,
+            evidence: g.evidence,
             status: "NOT_ASSESSED",
             notes: "",
           }))
         );
-        setRecommendation("HIRE");
+        setRecommendation("");
         setFinalComments("");
       }
-    } catch (err: any) {
-      setBanner({ type: "error", text: err.message });
+    } catch {
+      setError("Could not connect to the backend API. Make sure the backend is running on port 5000.");
     } finally {
       setLoading(false);
     }
-  }, [interviewId, getHeaders]);
+  }, [interviewId, mockUser]);
 
   useEffect(() => {
-    loadAssessmentData();
-  }, [loadAssessmentData]);
+    setHasLiveAuth(Boolean(detectLiveJwtToken()));
+    loadWorkspace();
+  }, [loadWorkspace]);
 
-  // Generate or regenerate interview questions
-  const handleRegenerateQuestions = async () => {
-    if (
-      questions.length > 0 &&
-      !window.confirm("Regenerating will replace current interview questions. Continue?")
-    ) {
+  const liveAverageScore = useMemo(() => {
+    if (!competencyRatings.length) return "0.00";
+    const total = competencyRatings.reduce((acc, item) => acc + item.rating, 0);
+    return (total / competencyRatings.length).toFixed(2);
+  }, [competencyRatings]);
+
+  const handleGenerateQuestions = async () => {
+    setGenerating(true);
+    setBanner(null);
+    setFallbackNotice(null);
+    try {
+      const res = await fetch(`${DEV21_API_BASE}/interviews/${interviewId}/questions/regenerate`, {
+        method: "POST",
+        headers: buildDev21Headers(mockUser),
+        credentials: "include",
+        body: JSON.stringify({ questionCount }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner({ type: "error", text: data?.message || "Failed to generate questions." });
+        return;
+      }
+      setQuestions(data.questions || []);
+      if (data.usedFallback) {
+        setFallbackNotice(data.fallbackReason || "Loaded approved competency bank fallback questions.");
+      } else {
+        setBanner({ type: "success", text: "AI interview questions generated successfully." });
+      }
+    } catch {
+      setBanner({ type: "error", text: "Network error while generating questions." });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleSaveEditedQuestion = async (qId: string) => {
+    if (editingQText.trim().length < 5) {
+      setBanner({ type: "error", text: "Question text must be at least 5 characters." });
       return;
     }
-    setAiLoading(true);
-    setBanner(null);
+    setSavingQ(true);
     try {
-      const res = await fetch(`${API_BASE}/interviews/${interviewId}/questions/regenerate`, {
-        method: "POST",
-        headers: getHeaders(),
-        body: JSON.stringify({ questionCount: 5 }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Question generation failed.");
-
-      setQuestions(data.questions || []);
-      setUsedFallback(Boolean(data.usedFallback));
-      setBanner({
-        type: data.usedFallback ? "info" : "success",
-        text: data.fallbackReason || data.message,
-      });
-    } catch (err: any) {
-      setBanner({ type: "error", text: err.message });
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  // Save inline edit to a single question
-  const handleSaveQuestionEdit = async (questionId: string) => {
-    try {
-      const res = await fetch(`${API_BASE}/interviews/${interviewId}/questions/${questionId}`, {
+      const res = await fetch(`${DEV21_API_BASE}/interviews/${interviewId}/questions/${qId}`, {
         method: "PATCH",
-        headers: getHeaders(),
-        body: JSON.stringify({ questionText: editingText }),
+        headers: buildDev21Headers(mockUser),
+        credentials: "include",
+        body: JSON.stringify({ questionText: editingQText.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Could not update question.");
-
-      setQuestions((prev) => prev.map((q) => (q.id === questionId ? data.data : q)));
-      setEditingQuestionId(null);
+      if (!res.ok) {
+        setBanner({ type: "error", text: data?.message || "Failed to update question." });
+        return;
+      }
+      setQuestions((prev) => prev.map((q) => (q.id === qId ? data.data : q)));
+      setEditingQId(null);
+      setEditingQText("");
       setBanner({ type: "success", text: "Interview question updated." });
-    } catch (err: any) {
-      setBanner({ type: "error", text: err.message });
+    } finally {
+      setSavingQ(false);
     }
   };
 
-  // Save draft scorecard (POST new or PATCH existing)
-  const saveDraftRequest = async (): Promise<string | null> => {
+  const saveDraftInternal = async (): Promise<string | null> => {
+    const payload = {
+      competencyRatings,
+      skillGapVerifications,
+      recommendation: recommendation || null,
+      finalComments,
+    };
+
     const url = scorecardId
-      ? `${API_BASE}/scorecards/${scorecardId}`
-      : `${API_BASE}/interviews/${interviewId}/scorecards`;
+      ? `${DEV21_API_BASE}/scorecards/${scorecardId}`
+      : `${DEV21_API_BASE}/interviews/${interviewId}/scorecards`;
     const method = scorecardId ? "PATCH" : "POST";
 
     const res = await fetch(url, {
       method,
-      headers: getHeaders(),
-      body: JSON.stringify({
-        competencyRatings: ratings,
-        skillGapVerifications: skillGaps,
-        recommendation,
-        finalComments,
-      }),
+      headers: buildDev21Headers(mockUser),
+      credentials: "include",
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Failed to save draft.");
-
-    setScorecardId(data.data.id);
-    return data.data.id;
+    if (!res.ok) {
+      setBanner({ type: "error", text: data?.message || "Failed to save draft scorecard." });
+      return null;
+    }
+    const savedId = data.data?.id || data.data?._id || scorecardId;
+    setScorecardId(savedId);
+    return savedId;
   };
 
   const handleSaveDraft = async () => {
-    if (isLocked) return;
-    setSaving(true);
+    setSavingScorecard(true);
     setBanner(null);
     try {
-      await saveDraftRequest();
-      setBanner({ type: "success", text: "Draft scorecard saved successfully." });
-    } catch (err: any) {
-      setBanner({ type: "error", text: err.message });
+      const id = await saveDraftInternal();
+      if (id) setBanner({ type: "success", text: "Draft scorecard saved." });
     } finally {
-      setSaving(false);
+      setSavingScorecard(false);
     }
   };
 
-  // Confirm -> Save latest draft -> Permanently submit & lock
   const handleSubmitAndLock = async () => {
-    if (isLocked) return;
-
+    if (!recommendation) {
+      setBanner({ type: "error", text: "Please select a Hiring Recommendation before submitting." });
+      return;
+    }
     const confirmed = window.confirm(
-      "Are you sure you want to submit? Your scorecard will be PERMANENTLY LOCKED and cannot be edited afterward."
+      "Once submitted, your scorecard is permanently locked and cannot be edited. Continue?"
     );
     if (!confirmed) return;
 
-    setSaving(true);
+    setSubmittingScorecard(true);
     setBanner(null);
     try {
-      const activeId = await saveDraftRequest();
-      if (!activeId) return;
+      const savedId = await saveDraftInternal();
+      if (!savedId) return;
 
-      const res = await fetch(`${API_BASE}/scorecards/${activeId}/submit`, {
+      const res = await fetch(`${DEV21_API_BASE}/scorecards/${savedId}/submit`, {
         method: "POST",
-        headers: getHeaders(),
+        headers: buildDev21Headers(mockUser),
+        credentials: "include",
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Submission failed.");
-
+      if (!res.ok) {
+        setBanner({ type: "error", text: data?.message || "Failed to submit scorecard." });
+        return;
+      }
       setIsLocked(true);
-      setSubmittedAt(data.data.submittedAt);
+      setSubmittedAt(data.data?.submittedAt || new Date().toISOString());
       setBanner({
         type: "success",
-        text: "Scorecard permanently locked! You can now view Consolidated Panel Feedback.",
+        text: "Scorecard submitted and permanently locked! Peer panelist feedback is now unlocked.",
       });
-    } catch (err: any) {
-      setBanner({ type: "error", text: err.message });
     } finally {
-      setSaving(false);
+      setSubmittingScorecard(false);
     }
   };
 
   if (loading) {
+    return <div className="max-w-7xl mx-auto p-8 text-center text-slate-500">Loading interview workspace...</div>;
+  }
+
+  if (error) {
     return (
-      <div className="p-8 text-center text-slate-500">
-        Loading interview competency assessment...
+      <div className="max-w-4xl mx-auto p-6">
+        <div className="p-6 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 space-y-3">
+          <div className="font-bold">Unable to load interview workspace</div>
+          <p className="text-sm">{error}</p>
+          <button onClick={loadWorkspace} className="px-4 py-2 text-xs font-semibold bg-rose-600 text-white rounded-lg">
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="max-w-7xl mx-auto p-6 space-y-6">
-      {/* DEV-ONLY MOCK USER SWITCHER — Remove once DEV-04 Auth is integrated */}
-      <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs">
-        <span className="font-semibold text-amber-900">
-          Testing Mode (Mock Auth — Swap with DEV-04):
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {[
-            { id: "panelist-1", role: "INTERVIEWER", name: "Kasun Perera" },
-            { id: "panelist-2", role: "INTERVIEWER", name: "Dilani Fernando" },
-            { id: "recruiter-1", role: "RECRUITER", name: "HR Recruiter" },
-          ].map((u) => (
-            <button
-              key={u.id}
-              onClick={() => setMockUser(u)}
-              className={`px-2.5 py-1 rounded font-medium ${
-                mockUser.id === u.id
-                  ? "bg-amber-600 text-white"
-                  : "bg-white border text-slate-700"
-              }`}
-            >
-              {u.name} ({u.role})
-            </button>
-          ))}
+      {!hasLiveAuth && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs">
+          <span className="font-semibold text-amber-900">
+            Testing Mode (Auto-hides when DEV-04 Login is active):
+          </span>
+          <div className="flex gap-2">
+            {DEMO_USERS.map((u) => (
+              <button
+                key={u.id}
+                onClick={() => setMockUser(u)}
+                className={`px-2.5 py-1 rounded font-medium ${
+                  mockUser.id === u.id ? "bg-amber-600 text-white" : "bg-white border text-slate-700"
+                }`}
+              >
+                {u.name} ({u.role})
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Interview Competency Assessment — {interviewInfo?.candidateName || "Candidate"}
+          <div className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
+            {interview?.roundName || "Interview Assessment"} • ID: {interviewId}
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900 mt-1">
+            {interview?.candidateName || "Candidate"} — {jobRequirements?.jobTitle || "Role"}
           </h1>
-          <p className="text-sm text-slate-600">
-            Round: {interviewInfo?.roundName || "--"} • AI Match Score (DEV-16):{" "}
-            <strong>{evaluationInfo?.matchScore ?? "--"}%</strong>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {isLocked && (
-            <span className="px-3 py-1.5 text-xs font-bold bg-emerald-100 text-emerald-800 rounded-full">
-              LOCKED & SUBMITTED {submittedAt ? `(${new Date(submittedAt).toLocaleString()})` : ""}
+          <div className="flex flex-wrap gap-2 mt-2 text-xs">
+            <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 font-semibold">
+              AI Match Score: {evaluation?.matchScore ?? "--"}%
             </span>
-          )}
+            {(jobRequirements?.requiredSkills || []).map((skill: string) => (
+              <span key={skill} className="px-2 py-1 rounded-full bg-slate-100 text-slate-700">
+                {skill}
+              </span>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/interviewer/scorecards"
+            className="px-3.5 py-2 text-xs font-semibold border rounded-lg hover:bg-slate-50"
+          >
+            ← My Scorecards
+          </Link>
           <Link
             href={`/interviewer/interviews/${interviewId}/feedback-summary`}
-            className="px-4 py-2 text-sm font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800"
+            className="px-3.5 py-2 text-xs font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-800"
           >
-            View Consolidated Panel Feedback →
+            Panel Feedback Summary →
           </Link>
         </div>
       </div>
 
-      {/* Status Alert Banner */}
       {banner && (
         <div
-          className={`p-3 rounded-lg text-sm border ${
-            banner.type === "error"
-              ? "bg-red-50 border-red-200 text-red-800"
-              : banner.type === "success"
+          className={`p-3.5 rounded-lg text-sm font-medium border ${
+            banner.type === "success"
               ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-              : "bg-blue-50 border-blue-200 text-blue-800"
+              : banner.type === "warn"
+              ? "bg-amber-50 border-amber-200 text-amber-900"
+              : "bg-rose-50 border-rose-200 text-rose-800"
           }`}
         >
           {banner.text}
         </div>
       )}
 
-      {/* Main 2-Column Layout */}
+      {/* Main 2-Column Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* LEFT COLUMN: AI-Generated Interview Questions & Inline Editor */}
-        <section className="lg:col-span-5 bg-white border rounded-xl p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-slate-800">AI Interview Questions</h2>
-              <p className="text-xs text-slate-500">Tailored to job skills & verified skill gaps</p>
-            </div>
-            <button
-              onClick={handleRegenerateQuestions}
-              disabled={aiLoading}
-              className="px-3 py-1.5 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-            >
-              {aiLoading ? "Generating..." : questions.length ? "Regenerate" : "Generate Questions"}
-            </button>
+        {/* LEFT: AI Questions & Candidate Context */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Candidate Evaluation Signals */}
+          <div className="p-4 bg-white border rounded-xl shadow-sm space-y-3">
+            <h2 className="text-sm font-bold text-slate-900">Candidate AI Evaluation Context (DEV-16 / DEV-17)</h2>
+            {evaluation?.strengths?.length > 0 && (
+              <div>
+                <div className="text-xs font-semibold text-emerald-700 mb-1">Key Strengths</div>
+                <ul className="list-disc pl-4 text-xs text-slate-700 space-y-1">
+                  {evaluation.strengths.map((s: string, i: number) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {skillGaps.length > 0 && (
+              <div>
+                <div className="text-xs font-semibold text-rose-700 mb-1">Detected Skill Gaps to Probe</div>
+                <div className="space-y-2">
+                  {skillGaps.map((g: any, i: number) => (
+                    <div key={i} className="p-2.5 rounded-lg bg-rose-50/70 border border-rose-100 text-xs">
+                      <div className="flex items-center justify-between font-semibold text-slate-900">
+                        <span>{g.skillName}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px]">
+                          {g.severity}
+                        </span>
+                      </div>
+                      <p className="text-slate-600 mt-1">{g.evidence}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
-          {usedFallback && (
-            <div className="p-2.5 text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg">
-              Static Fallback Mode Active: Showing pre-approved competency bank questions.
+          {/* AI Interview Questions Panel */}
+          <div className="p-4 bg-white border rounded-xl shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">AI Interview Questions</h2>
+                <p className="text-xs text-slate-500">Tailored to JD skills & verified skill gaps (AI-SPEC-06)</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={questionCount}
+                  onChange={(e) => setQuestionCount(Number(e.target.value))}
+                  className="text-xs border rounded-lg px-2 py-1.5 bg-white"
+                >
+                  {[3, 5, 8, 10].map((n) => (
+                    <option key={n} value={n}>
+                      {n} Qs
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={handleGenerateQuestions}
+                  disabled={generating}
+                  className="px-3 py-1.5 text-xs font-semibold bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {generating ? "Generating..." : questions.length ? "Regenerate" : "Generate Questions"}
+                </button>
+              </div>
             </div>
-          )}
 
-          {questions.length === 0 ? (
-            <div className="p-6 text-center border-2 border-dashed rounded-lg text-sm text-slate-500">
-              No interview questions yet. Click <strong>Generate Questions</strong> to create a tailored question set.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {questions.map((q, i) => (
-                <div key={q.id} className="p-3.5 border rounded-lg bg-slate-50 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="font-semibold text-indigo-700">
-                      Q{i + 1} • {q.category}
-                      {q.targetSkillGap ? ` (${q.targetSkillGap})` : ""}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-medium">
-                      {q.source}
-                    </span>
-                  </div>
+            {fallbackNotice && (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+                <strong>Fallback Active:</strong> {fallbackNotice}
+              </div>
+            )}
 
-                  {editingQuestionId === q.id ? (
-                    <div className="space-y-2">
-                      <textarea
-                        value={editingText}
-                        onChange={(e) => setEditingText(e.target.value)}
-                        rows={3}
-                        className="w-full p-2 text-sm border rounded bg-white"
-                      />
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => handleSaveQuestionEdit(q.id)}
-                          className="px-3 py-1 text-xs bg-emerald-600 text-white rounded"
-                        >
-                          Save Edit
-                        </button>
-                        <button
-                          onClick={() => setEditingQuestionId(null)}
-                          className="px-3 py-1 text-xs border rounded bg-white"
-                        >
-                          Cancel
-                        </button>
-                      </div>
+            {questions.length === 0 ? (
+              <div className="p-6 text-center border-2 border-dashed rounded-lg text-xs text-slate-500">
+                No questions generated yet. Click <strong>Generate Questions</strong> to create role-specific questions.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {questions.map((q, idx) => (
+                  <div key={q.id} className="p-3.5 border rounded-lg bg-slate-50/60 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                      <span className="font-semibold text-indigo-700">
+                        Q{idx + 1} • {q.category}
+                        {q.targetSkillGap ? ` (${q.targetSkillGap})` : ""}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white border text-slate-600 font-medium">
+                        {q.source}
+                      </span>
                     </div>
-                  ) : (
-                    <>
-                      <p className="text-sm text-slate-800 font-medium">{q.questionText}</p>
-                      {q.expectedRubric && (
-                        <p className="text-xs text-slate-600">
-                          <strong>Look for:</strong> {q.expectedRubric}
-                        </p>
-                      )}
-                      {q.evidenceUsed && (
-                        <p className="text-[11px] text-slate-500">
-                          <em>Evidence: {q.evidenceUsed}</em>
-                        </p>
-                      )}
-                      <button
-                        onClick={() => {
-                          setEditingQuestionId(q.id);
-                          setEditingText(q.questionText);
-                        }}
-                        className="text-xs text-indigo-600 hover:underline font-medium"
-                      >
-                        Edit Question
-                      </button>
-                    </>
-                  )}
+
+                    {editingQId === q.id ? (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={3}
+                          value={editingQText}
+                          onChange={(e) => setEditingQText(e.target.value)}
+                          className="w-full text-xs border rounded-lg p-2 bg-white"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleSaveEditedQuestion(q.id)}
+                            disabled={savingQ}
+                            className="px-2.5 py-1 text-xs font-semibold bg-indigo-600 text-white rounded"
+                          >
+                            {savingQ ? "Saving..." : "Save"}
+                          </button>
+                          <button
+                            onClick={() => setEditingQId(null)}
+                            className="px-2.5 py-1 text-xs border rounded bg-white"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-sm font-medium text-slate-900">{q.questionText}</p>
+                        {q.expectedRubric && (
+                          <p className="text-xs text-slate-600">
+                            <strong>Rubric:</strong> {q.expectedRubric}
+                          </p>
+                        )}
+                        {q.evidenceUsed && (
+                          <p className="text-[11px] text-slate-500">
+                            <strong>Basis:</strong> {q.evidenceUsed}
+                          </p>
+                        )}
+                        <button
+                          onClick={() => {
+                            setEditingQId(q.id);
+                            setEditingQText(q.questionText);
+                          }}
+                          className="text-xs font-semibold text-indigo-600 hover:underline"
+                        >
+                          Edit Question
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: Structured Interview Scorecard */}
+        <div className="lg:col-span-7 space-y-5">
+          <div className="p-5 bg-white border rounded-xl shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Structured Interview Scorecard</h2>
+                <p className="text-xs text-slate-500">
+                  Rate each competency from 1 to 5 with written justification. Submitted scorecards lock permanently.
+                </p>
+              </div>
+              <div className="text-right">
+                <span
+                  className={`inline-block px-3 py-1 rounded-full text-xs font-bold ${
+                    isLocked ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {isLocked ? "SUBMITTED & LOCKED" : scorecardId ? "DRAFT SAVED" : "NEW SCORECARD"}
+                </span>
+                <div className="text-xs text-slate-600 mt-1">
+                  Overall Average: <strong className="text-slate-900">{liveAverageScore} / 5.00</strong>
+                </div>
+              </div>
+            </div>
+
+            {isLocked && (
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  This scorecard was permanently locked{submittedAt ? ` on ${new Date(submittedAt).toLocaleString()}` : ""}.
+                </span>
+                <Link
+                  href={`/interviewer/interviews/${interviewId}/feedback-summary`}
+                  className="px-3 py-1.5 bg-emerald-700 text-white font-semibold rounded-lg"
+                >
+                  View Peer Panel Feedback →
+                </Link>
+              </div>
+            )}
+
+            {/* Competency Ratings */}
+            <div className="space-y-4">
+              <h3 className="text-sm font-bold text-slate-800">1. Competency Ratings (1 = Weak, 5 = Exceptional)</h3>
+              {competencyRatings.map((item, idx) => (
+                <div key={item.competency} className="p-4 border rounded-lg space-y-2.5 bg-slate-50/50">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-900">{item.competency}</span>
+                    <div className="flex gap-1.5">
+                      {[1, 2, 3, 4, 5].map((score) => (
+                        <button
+                          key={score}
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() =>
+                            setCompetencyRatings((prev) =>
+                              prev.map((c, i) => (i === idx ? { ...c, rating: score } : c))
+                            )
+                          }
+                          className={`w-8 h-8 rounded-lg text-xs font-bold border transition ${
+                            item.rating === score
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-white text-slate-700 hover:bg-slate-100"
+                          } disabled:opacity-60`}
+                        >
+                          {score}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <textarea
+                    rows={2}
+                    disabled={isLocked}
+                    placeholder={`Evidence & justification for ${item.competency} (min 5 characters)...`}
+                    value={item.justification}
+                    onChange={(e) =>
+                      setCompetencyRatings((prev) =>
+                        prev.map((c, i) => (i === idx ? { ...c, justification: e.target.value } : c))
+                      )
+                    }
+                    className="w-full text-xs border rounded-lg p-2.5 bg-white disabled:bg-slate-100"
+                  />
                 </div>
               ))}
             </div>
-          )}
-        </section>
 
-        {/* RIGHT COLUMN: Structured Scorecard, Skill Gap Verification & Recommendation */}
-        <section className="lg:col-span-7 bg-white border rounded-xl p-5 shadow-sm space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-bold text-slate-800">
-              {isLocked ? "Locked Interview Scorecard (Read-Only)" : "Structured Interview Scorecard"}
-            </h2>
-            <span className="text-xs text-slate-500">Scale: 1 (Poor) – 5 (Exceptional)</span>
-          </div>
-
-          {/* 1. Competency Ratings & Mandatory Justifications */}
-          <div className="space-y-3">
-            {ratings.map((item, idx) => (
-              <div key={item.competency} className="p-3.5 border rounded-lg space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-sm font-semibold text-slate-800">{item.competency}</label>
-                  <select
-                    disabled={isLocked}
-                    value={item.rating}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      setRatings((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, rating: val } : r))
-                      );
-                    }}
-                    className="border rounded-md px-2.5 py-1 text-sm font-medium disabled:bg-slate-100"
-                  >
-                    <option value={1}>1 - Does Not Meet</option>
-                    <option value={2}>2 - Partially Meets</option>
-                    <option value={3}>3 - Meets Expectations</option>
-                    <option value={4}>4 - Exceeds Expectations</option>
-                    <option value={5}>5 - Exceptional</option>
-                  </select>
-                </div>
-                <textarea
-                  disabled={isLocked}
-                  value={item.justification}
-                  onChange={(e) => {
-                    const text = e.target.value;
-                    setRatings((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, justification: text } : r))
-                    );
-                  }}
-                  placeholder="Required: Provide concrete interview observations justifying this score (min 5 chars)..."
-                  rows={2}
-                  className="w-full p-2 text-sm border rounded-md disabled:bg-slate-100"
-                />
-              </div>
-            ))}
-          </div>
-
-          {/* 2. Skill Gap Verification Section (Evidence from DEV-17) */}
-          <div className="border-t pt-4 space-y-3">
-            <h3 className="text-sm font-bold text-slate-800">
-              Skill Gap Verification (From AI Skill Gap Report — DEV-17)
-            </h3>
-            {skillGaps.map((gap, idx) => (
-              <div key={gap.skillName} className="p-3 border rounded-lg bg-slate-50 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="text-sm font-semibold text-slate-800">{gap.skillName}</span>
-                    <span className="ml-2 px-2 py-0.5 text-xs rounded bg-rose-100 text-rose-800">
-                      {gap.severity}
-                    </span>
+            {/* Skill Gap Verifications */}
+            {skillGapVerifications.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-bold text-slate-800">2. Skill Gap Verification Checklist</h3>
+                {skillGapVerifications.map((gap, idx) => (
+                  <div key={gap.skillName} className="p-3.5 border rounded-lg space-y-2 bg-slate-50/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        {gap.skillName} <span className="text-rose-600">({gap.severity})</span>
+                      </span>
+                      <select
+                        disabled={isLocked}
+                        value={gap.status}
+                        onChange={(e) =>
+                          setSkillGapVerifications((prev) =>
+                            prev.map((g, i) =>
+                              i === idx ? { ...g, status: e.target.value as SkillGapVerification["status"] } : g
+                            )
+                          )
+                        }
+                        className="text-xs border rounded-lg px-2.5 py-1 bg-white disabled:bg-slate-100"
+                      >
+                        <option value="NOT_ASSESSED">Not Assessed</option>
+                        <option value="VERIFIED">Verified in Interview</option>
+                        <option value="STILL_A_GAP">Confirmed Still a Gap</option>
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      disabled={isLocked}
+                      placeholder="Verification observation notes..."
+                      value={gap.notes}
+                      onChange={(e) =>
+                        setSkillGapVerifications((prev) =>
+                          prev.map((g, i) => (i === idx ? { ...g, notes: e.target.value } : g))
+                        )
+                      }
+                      className="w-full text-xs border rounded-lg px-2.5 py-1.5 bg-white disabled:bg-slate-100"
+                    />
                   </div>
-                  <select
-                    disabled={isLocked}
-                    value={gap.status}
-                    onChange={(e) => {
-                      const status = e.target.value as SkillGapVerification["status"];
-                      setSkillGaps((prev) =>
-                        prev.map((g, i) => (i === idx ? { ...g, status } : g))
-                      );
-                    }}
-                    className="border rounded px-2 py-1 text-xs font-medium bg-white disabled:bg-slate-100"
-                  >
-                    <option value="NOT_ASSESSED">Not Assessed</option>
-                    <option value="VERIFIED">Verified (Candidate Proved Skill)</option>
-                    <option value="STILL_A_GAP">Confirmed Skill Gap</option>
-                  </select>
-                </div>
-                {gap.evidence && <p className="text-xs text-slate-600">CV Evidence: {gap.evidence}</p>}
-                <input
-                  type="text"
-                  disabled={isLocked}
-                  value={gap.notes}
-                  onChange={(e) => {
-                    const notes = e.target.value;
-                    setSkillGaps((prev) =>
-                      prev.map((g, i) => (i === idx ? { ...g, notes } : g))
-                    );
-                  }}
-                  placeholder="Brief verification note..."
-                  className="w-full p-1.5 text-xs border rounded bg-white disabled:bg-slate-100"
-                />
+                ))}
               </div>
-            ))}
-          </div>
+            )}
 
-          {/* 3. Interview Recommendation & Final Comments */}
-          <div className="border-t pt-4 space-y-3">
-            <label className="block text-sm font-bold text-slate-800">
-              Final Hiring Recommendation
-            </label>
-            <select
-              disabled={isLocked}
-              value={recommendation}
-              onChange={(e) => setRecommendation(e.target.value)}
-              className="w-full border rounded-lg p-2.5 text-sm font-medium disabled:bg-slate-100"
-            >
-              <option value="STRONG_HIRE">Strong Hire</option>
-              <option value="HIRE">Hire</option>
-              <option value="NO_HIRE">No Hire</option>
-              <option value="STRONG_NO_HIRE">Strong No Hire</option>
-            </select>
-
-            <textarea
-              disabled={isLocked}
-              value={finalComments}
-              onChange={(e) => setFinalComments(e.target.value)}
-              placeholder="Overall strengths, concerns, and summary feedback for the hiring manager..."
-              rows={3}
-              className="w-full p-2.5 text-sm border rounded-lg disabled:bg-slate-100"
-            />
-          </div>
-
-          {/* 4. Action Buttons (Hidden once locked) */}
-          {!isLocked && (
-            <div className="flex gap-3 pt-2">
-              <button
-                onClick={handleSaveDraft}
-                disabled={saving}
-                className="flex-1 py-2.5 border border-slate-300 rounded-lg text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
-              >
-                {saving ? "Saving..." : "Save Draft"}
-              </button>
-              <button
-                onClick={handleSubmitAndLock}
-                disabled={saving}
-                className="flex-1 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50"
-              >
-                Submit & Permanently Lock
-              </button>
+            {/* Hiring Recommendation */}
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-slate-800">3. Final Hiring Recommendation</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {RECOMMENDATIONS.map((rec) => (
+                  <button
+                    key={rec.value}
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => setRecommendation(rec.value)}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold border transition ${
+                      recommendation === rec.value
+                        ? `${rec.color} border-transparent`
+                        : "bg-white text-slate-700 hover:bg-slate-50"
+                    } disabled:opacity-60`}
+                  >
+                    {rec.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
-        </section>
+
+            {/* Final Comments */}
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-slate-800">4. Overall Summary Comments</h3>
+              <textarea
+                rows={3}
+                disabled={isLocked}
+                placeholder="Summarize candidate readiness, risks, and onboarding notes..."
+                value={finalComments}
+                onChange={(e) => setFinalComments(e.target.value)}
+                className="w-full text-xs border rounded-lg p-2.5 bg-white disabled:bg-slate-100"
+              />
+            </div>
+
+            {/* Action Buttons */}
+            {!isLocked && (
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t">
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  disabled={savingScorecard || submittingScorecard}
+                  className="px-4 py-2 text-xs font-semibold border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {savingScorecard ? "Saving Draft..." : "Save Draft"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSubmitAndLock}
+                  disabled={savingScorecard || submittingScorecard}
+                  className="px-5 py-2 text-xs font-semibold bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {submittingScorecard ? "Submitting..." : "Submit & Permanently Lock"}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
-  );
-}
-
-export default function InterviewAssessmentPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="p-8 text-center text-slate-500">
-          Loading interview competency assessment...
-        </div>
-      }
-    >
-      <InterviewAssessmentContent />
-    </Suspense>
   );
 }
