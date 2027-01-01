@@ -438,6 +438,16 @@ export const ROLE_NAV_CONFIG: Record<UserRole, RoleNavConfig> = {
             label: "Pending Scorecards",
             icon: "clipboard",
           },
+          {
+            href: "/interviewer/questions",
+            label: "AI Questions",
+            icon: "sparkles",
+          },
+          {
+            href: "/interviewer/feedback",
+            label: "Panel Feedback",
+            icon: "checkSquare",
+          },
         ],
       },
       {

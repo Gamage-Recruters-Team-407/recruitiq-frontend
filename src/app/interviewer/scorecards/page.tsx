@@ -3,6 +3,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { UnifiedDashboardLayout } from "@/components/layouts/UnifiedDashboardLayout";
 import {
   DEV21_API_BASE,
   DEMO_USERS,
@@ -35,6 +36,7 @@ export default function InterviewerScorecardsListPage() {
   }, [mockUser]);
 
   return (
+    <UnifiedDashboardLayout role="interviewer">
     <div className="max-w-6xl mx-auto p-6 space-y-6">
       {!hasLiveAuth && (
         <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs">
@@ -117,5 +119,6 @@ export default function InterviewerScorecardsListPage() {
         </div>
       )}
     </div>
+    </UnifiedDashboardLayout>
   );
 }
