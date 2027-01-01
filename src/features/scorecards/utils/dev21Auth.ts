@@ -17,6 +17,7 @@ export const DEMO_USERS: MockUser[] = [
 ];
 
 const COMMON_TOKEN_KEYS = [
+  "recruitiq_access_token",
   "accessToken",
   "access_token",
   "token",
