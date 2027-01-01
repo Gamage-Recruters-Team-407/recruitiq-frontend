@@ -5,7 +5,7 @@
  */
 
 .content :where(button:not(:disabled), a[href], input:not(:disabled):not([readonly]), select:not(:disabled), textarea:not(:disabled):not([readonly])) {
-  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, filter 180ms ease, translate 180ms ease;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, filter 180ms ease, translate 180ms ease, scale 120ms ease;
 }
 
 .content :where(button:not(:disabled), a[href], select:not(:disabled), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)) {
@@ -19,14 +19,16 @@
 @media (hover: hover) and (pointer: fine) {
   /* Buttons and button-styled links: restrained lift and contrast. */
   .content button:not(:disabled):hover,
-  .content a[href][class*="inline-flex"]:hover {
+  .content a[href][class*="inline-flex"]:hover,
+  .content :global(.dev07-quick-link):hover {
     filter: brightness(0.96);
     box-shadow: 0 3px 9px rgb(15 23 42 / 0.13);
     translate: 0 -1px;
   }
 
   .content button:not(:disabled):active,
-  .content a[href][class*="inline-flex"]:active {
+  .content a[href][class*="inline-flex"]:active,
+  .content :global(.dev07-quick-link):active {
     translate: 0 0;
     box-shadow: 0 1px 3px rgb(15 23 42 / 0.10);
   }
@@ -49,6 +51,7 @@
   .content :global(.dev07-action-card):hover {
     border-color: #bfdbfe;
     box-shadow: 0 5px 14px rgb(15 23 42 / 0.09);
+    translate: 0 -1px;
   }
 }
 
@@ -58,7 +61,7 @@
 }
 
 .content :global(.dev07-action-card) {
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  transition: border-color 180ms ease, box-shadow 180ms ease, translate 180ms ease;
 }
 
 /* Focus feedback stays visible for keyboard users. */
@@ -107,5 +110,68 @@
   .content dialog[open],
   .content dialog[open]::backdrop {
     animation: none;
+  }
+}
+
+/* Candidate navigation rows are fully clickable, without card movement. */
+.content :global(.dev07-checklist-row) {
+  text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .content :global(.dev07-checklist-row):hover {
+    background-color: #eff6ff;
+    text-decoration: none !important;
+  }
+}
+.content :global(.dev07-checklist-row):focus-visible {
+  background-color: #eff6ff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .content :global(.dev07-checklist-row) {
+    transition: none;
+  }
+}
+
+
+/* Light motion for DEV-07 content only. Never animate shared navigation. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes candidateContentIn {
+    from { opacity: 0.72; }
+    to { opacity: 1; }
+  }
+  @keyframes candidateProgressIn {
+    from { scale: 0.85 1; }
+    to { scale: 1 1; }
+  }
+
+  /* One brief entrance on mount; no shifting the page or scroll targets. */
+  .content > :where(div, section, form) {
+    animation: candidateContentIn 220ms ease-out both;
+  }
+
+  .content :global(.dev07-progress-fill) {
+    transform-origin: left center;
+    animation: candidateProgressIn 360ms ease-out both;
+  }
+
+  /* Small press response, including touch screens. */
+  .content button:not(:disabled):active,
+  .content a[href][class*="inline-flex"]:active,
+  .content :global(.dev07-quick-link):active {
+    scale: 0.98;
+  }
+}
+
+.content :global(.dev07-action-card):focus-within {
+  border-color: #bfdbfe;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content :global(.dev07-action-card):hover,
+  .content :global(.dev07-quick-link):hover,
+  .content :global(.dev07-quick-link):active {
+    translate: none;
+    scale: none;
   }
 }

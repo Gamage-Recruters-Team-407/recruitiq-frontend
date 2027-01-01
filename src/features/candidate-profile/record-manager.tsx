@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Plus, Pencil, Trash2, BriefcaseBusiness, Sparkles, Award, FolderKanban, X } from "lucide-react";
+import { Plus, Pencil, Trash2, BriefcaseBusiness, Sparkles, Award, FolderKanban, X, Search } from "lucide-react";
 import { Button, Card, ConfirmDialog, Modal } from "@/components/ui";
-import { CandidateLayout } from "./candidate-layout";
+import styles from "@/app/candidate/candidate-interactions.module.css";
 import { useCandidateDraft } from "./use-candidate-draft";
 import { isRecordList, totalExperience, experiencePeriods, monthIndex, validLink, validMonth, validDate, localDateString, dateAfter, formatRecordDate, type RecordItem } from "./record-utils";
 
@@ -125,7 +125,7 @@ function ExperienceTimeline({ records, currentMonth, demo }: { records: RecordIt
   );
 }
 
-const inputClass = "min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-normal outline-none placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+const inputClass = "min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-normal outline-none placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
 
 function blankRecord(section: Section): RecordItem {
   const record: RecordItem = { id: "" };
@@ -151,7 +151,8 @@ function dateSummary(section: Section, item: RecordItem) {
 export default function RecordManager({ section }: { section: Section }) {
   const { user, data, loading, error, message, save, setMessage, setError, currentMonth } =
     useCandidateDraft<RecordItem[]>(section, [], isRecordList);
-  const [showDemo, setShowDemo] = useState(true);
+  const [showDemo, setShowDemo] = useState(false);
+  const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<RecordItem | null>(null);
   const [removing, setRemoving] = useState<RecordItem | null>(null);
   const [formError, setFormError] = useState("");
@@ -165,6 +166,9 @@ export default function RecordManager({ section }: { section: Section }) {
   const config = details[section];
   const Icon = config.icon;
   const months = section === "experience" ? totalExperience(data, currentMonth) : 0;
+  const visibleRecords = data.filter(item => fields[section].some(field =>
+    (item[field.key] || "").toLowerCase().includes(query.trim().toLowerCase())
+  ));
 
   function openForm(item?: RecordItem) {
     setDraft(item ? { ...blankRecord(section), ...item } : blankRecord(section));
@@ -216,7 +220,7 @@ export default function RecordManager({ section }: { section: Section }) {
     const editing = Boolean(next.id);
     if (!editing) next.id = crypto.randomUUID();
     const records = editing ? data.map(item => item.id === next.id ? next : item) : [...data, next];
-    if (save(records, editing ? "Changes saved in this browser tab." : "Record added in this browser tab.")) setDraft(null);
+    if (save(records, editing ? "Changes saved in this browser tab." : "Record added in this browser tab.")) { setDraft(null); setQuery(""); }
   }
 
   function removeRecord() {
@@ -281,7 +285,7 @@ export default function RecordManager({ section }: { section: Section }) {
                   })}
                 </div>
                 {(formError || error) && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{formError || error}</p>}
-                <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">Changes are saved as a draft in this browser tab.</p>
+                <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">Required fields are marked *. Saved records stay in this browser tab.</p>
                 </div>
                 <div className={"flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 " + (editPanel ? "" : "mt-3")}>
                   <Button variant="outline" onClick={closeForm}>Cancel</Button>
@@ -290,8 +294,23 @@ export default function RecordManager({ section }: { section: Section }) {
               </form>
   ) : null;
 
+  if (loading || !user || user.role !== "JOB_SEEKER" || !user.isActive) {
+    return (
+      <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
+        {loading ? (
+          <p role="status">Loading...</p>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <p className="mb-3 font-medium">Please sign in as a candidate.</p>
+            <Link href="/login" className="text-sm font-semibold text-blue-700">Sign in</Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <CandidateLayout user={user} loading={loading}>
+    <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
         <div>
           <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
@@ -316,7 +335,15 @@ export default function RecordManager({ section }: { section: Section }) {
         </Card>
       )}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
+          {data.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+            <div className="relative min-w-0 flex-1">
+              <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" aria-hidden="true"/>
+              <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={"Search " + config.title.toLowerCase()} placeholder={"Search " + config.title.toLowerCase()} className={inputClass + " pl-10"}/>
+            </div>
+            <span role="status" className="text-xs font-medium text-slate-600">{visibleRecords.length} of {data.length} records</span>
+          </div>}
+          {data.length > 0 && visibleRecords.length === 0 && <Card className="space-y-3 p-6 text-center"><h2 className="font-semibold">No matching records</h2><p className="text-sm text-slate-500">Try another search term.</p><Button variant="outline" onClick={() => setQuery("")}>Clear search</Button></Card>}
           {data.length === 0 && showDemo && (
             <Card className="space-y-3 p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -336,24 +363,29 @@ export default function RecordManager({ section }: { section: Section }) {
               ))}
             </Card>
           )}
-          {data.length === 0 && !showDemo && <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setShowDemo(true)}>Show demo examples</button>}
-          {data.length === 0 && <Card className="flex flex-col items-center gap-3 p-10 text-center">
+          {data.length === 0 && <Card className="flex flex-col items-center gap-3 p-6 text-center sm:p-10">
             <span className="rounded-xl bg-blue-50 p-3 text-blue-600"><Icon size={28} /></span>
             <h2 className="font-semibold">{section === "experience" ? "No work experience added yet" : section === "skills" ? "No skills added yet" : section === "certifications" ? "No certifications or licenses added yet" : "No projects added yet"}</h2>
             <p className="text-sm text-slate-500">{config.empty}</p>
-            <Button variant="outline" leftIcon={<Plus />} onClick={() => openForm()}>Add {config.singular}</Button>
+            <Button variant="outline" leftIcon={<Plus />} onClick={() => openForm()} disabled={draft !== null}>Add {config.singular}</Button>
+            {!showDemo && <button type="button" className="min-h-9 text-xs font-semibold text-blue-700 hover:underline" onClick={() => setShowDemo(true)}>Show demo examples</button>}
           </Card>}
-          {data.map(item => (
+          {visibleRecords.map(item => (
             <Card key={item.id} className={`dev07-action-card space-y-3 p-5 shadow-sm ${editPanel && draft?.id === item.id ? "border-blue-400 ring-1 ring-blue-100" : ""}`}>
-              <div className="flex items-start gap-3">
-                <span className="rounded-lg bg-blue-50 p-3 text-blue-600"><Icon size={22} /></span>
-                <div className="min-w-0 flex-1">
-                  <h2 className="break-words font-semibold text-[#101d36]">{item.name}</h2>
+              <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap sm:gap-3">
+                <span className="shrink-0 rounded-lg bg-blue-50 p-3 text-blue-600"><Icon size={22} /></span>
+                <div className="min-w-[8rem] flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="break-words font-semibold text-[#101d36]">{item.name}</h2>
+                    {section === "experience" && item.current === "true" && <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">Current role</span>}
+                    {section === "skills" && item.level && <span className="rounded-full bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">{item.level}</span>}
+                    {section === "certifications" && validDate(item.expires || "") && <span className={"rounded-full px-2 py-1 text-xs font-medium " + (dateAfter(localDateString(), item.expires) ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700")}>{dateAfter(localDateString(), item.expires) ? "Expired" : "Not expired"}</span>}
+                  </div>
                   <p className="break-words text-sm text-slate-600">{summary(section, item)}</p>
                   {dateSummary(section, item) && <p className="mt-1 text-xs text-slate-500">{dateSummary(section, item)}</p>}
                 </div>
-                <button type="button" className="rounded p-2 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700" aria-label={"Edit " + item.name} onClick={() => openForm(item)}><Pencil size={16} /></button>
-                <button type="button" className="rounded p-2 text-red-600 transition-colors hover:bg-red-50 hover:text-red-800" aria-label={"Delete " + item.name} onClick={() => setRemoving(item)}><Trash2 size={16} /></button>
+                <button type="button" className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 disabled:opacity-40" disabled={draft !== null} title="Edit record" aria-label={"Edit " + item.name} onClick={() => openForm(item)}><Pencil size={16} /></button>
+                <button type="button" className="grid size-10 shrink-0 place-items-center rounded-lg border border-slate-200 text-red-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-800 disabled:opacity-40" disabled={draft !== null} title="Delete record" aria-label={"Delete " + item.name} onClick={() => setRemoving(item)}><Trash2 size={16} /></button>
               </div>
               {item.description && <p className="whitespace-pre-wrap break-words text-sm text-slate-600">{item.description}</p>}
               {item.credential && <p className="text-xs text-slate-500">Credential ID: {item.credential}</p>}
@@ -403,6 +435,6 @@ export default function RecordManager({ section }: { section: Section }) {
         {recordForm}
       </Modal>
       <ConfirmDialog open={removing !== null} title="Remove record?" description={"Remove " + (removing?.name || "this record") + " from your draft?"} onClose={() => setRemoving(null)} onConfirm={removeRecord} confirmLabel="Remove" danger />
-    </CandidateLayout>
+    </div>
   );
 }

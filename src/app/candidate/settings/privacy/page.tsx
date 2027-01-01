@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ShieldCheck, Download, Trash2, LockKeyhole, Info } from "lucide-react";
 import { Button, Card, ConfirmDialog } from "@/components/ui";
-import { CandidateLayout } from "@/features/candidate-profile/candidate-layout";
+import styles from "@/app/candidate/candidate-interactions.module.css";
 import { draftKey, useCandidateDraft } from "@/features/candidate-profile/use-candidate-draft";
 import { isRecordList } from "@/features/candidate-profile/record-utils";
 import { getStoredUser } from "@/features/auth/utils/session";
@@ -128,7 +128,10 @@ function PrivacyForm({ user, data, save }: {
               {label: "SMS notifications", value: sms, set: setSms}
             ].map(item => <label key={item.label} className="flex cursor-pointer items-center gap-2 rounded-md p-2 text-sm transition-colors hover:bg-slate-50"><input type="checkbox" checked={item.value} onChange={e => item.set(e.target.checked)} className="size-4 accent-blue-600" />{item.label}</label>)}
           </div>
-          <p className="text-sm text-slate-600">Saved draft preference: <strong>{data.talentPool ? "Allowed" : "Not allowed"}</strong></p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3">
+            <p className="text-sm text-slate-600">Saved draft preference: <strong className={data.talentPool ? "text-emerald-700" : "text-slate-800"}>{data.talentPool ? "Allowed" : "Not allowed"}</strong></p>
+            {changed && <span role="status" className="text-xs font-semibold text-amber-700">Unsaved changes</span>}
+          </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => { setConsent(data.talentPool); setSkillFeedback(Boolean(data.skillFeedback)); setLearningEmail(Boolean(data.learningEmail)); setSms(Boolean(data.sms)); }} disabled={!changed}>Cancel</Button>
             <Button onClick={saveConsent} disabled={!changed}>Save preference</Button>
@@ -165,7 +168,7 @@ function PrivacyForm({ user, data, save }: {
                 <button type="submit" disabled={confirmation !== "DELETE"} className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50">Save request preview</button>
               </div>
             </form>
-          ) : <button type="button" onClick={() => { setErasureOpen(true); setError(""); }} className="rounded-md border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">{data.requestDate ? "Preview another request" : "Request account erasure"}</button>}
+          ) : <button type="button" onClick={() => { setErasureOpen(true); setError(""); }} className="rounded-md border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">{data.requestDate ? "Preview another request" : "Preview account erasure"}</button>}
         </Card>
       </div>
       <aside className="space-y-4">
@@ -199,8 +202,23 @@ function PrivacyForm({ user, data, save }: {
 export default function PrivacyPage() {
   const { user, data, loading, error, message, save } = useCandidateDraft("privacy", initialPrivacy, isPrivacy);
 
+  if (loading || !user || user.role !== "JOB_SEEKER" || !user.isActive) {
+    return (
+      <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
+        {loading ? (
+          <p role="status">Loading...</p>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <p className="mb-3 font-medium">Please sign in as a candidate.</p>
+            <Link href="/login" className="text-sm font-semibold text-blue-700">Sign in</Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <CandidateLayout user={user} loading={loading}>
+    <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
       <div className="mb-5 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
         <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                     <Link href="/candidate/dashboard" className="font-medium text-blue-700 underline-offset-2 hover:underline">Candidate portal</Link>
@@ -213,6 +231,6 @@ export default function PrivacyPage() {
       {error && <p role="alert" className="mb-3 rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {message && <p role="status" className="mb-3 rounded-md bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
       {!loading && user && <PrivacyForm key={user.id} user={user} data={data} save={save} />}
-    </CandidateLayout>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Circle, FileText, Pencil, ShieldCheck, Sparkles, Upload } from "lucide-react";
 import { Button, Card, Input, Modal } from "@/components/ui";
-import { CandidateLayout } from "@/app/candidate/CandidateLayout";
+import styles from "@/app/candidate/candidate-interactions.module.css";
 import type { AuthUser } from "@/features/auth/types";
 import { getStoredUser, getStoredAccessToken } from "@/features/auth/utils/session";
 import { draftKey } from "@/features/candidate-profile/use-candidate-draft";
@@ -39,7 +39,7 @@ const stageIndex: Record<string, number> = { QUEUED: 0, PROCESSING: 1, PENDING_R
 const steps = ["Queued", "Processing", "Pending review", "Verified"];
 const primaryButton = "inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700";
 const outlineButton = "inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:border-blue-300";
-const actionLink = "text-xs font-semibold text-blue-700 hover:underline";
+const actionLink = "text-sm font-semibold text-blue-700 hover:underline";
 const panel = "rounded-xl p-4 shadow-sm sm:p-5";
 const summaryPanel = panel + " flex min-w-0 flex-col gap-3";
 const summaryHeading = "flex min-h-6 items-center justify-between gap-2 text-xs font-semibold text-slate-500";
@@ -47,7 +47,7 @@ const summaryValue = "flex min-h-8 items-center gap-2 text-sm font-semibold";
 const summaryDescription = "text-xs leading-relaxed text-slate-500";
 const listPanel = panel + " flex min-w-0 flex-col";
 const listHeading = "mb-4 flex min-h-6 items-center justify-between gap-2";
-const listRow = "flex min-h-10 items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs";
+const listRow = "flex min-h-11 items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm";
 const listBadge = "shrink-0 rounded-full bg-blue-100/60 px-2 py-1 text-[11px] font-medium leading-tight text-blue-700";
 const listFooter = "mt-auto border-t border-slate-100 pt-3";
 const quickInputClass = "min-h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-normal outline-none placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
@@ -216,8 +216,23 @@ export default function CandidateDashboardPage() {
   const skillDemo = !realSkills.length && showDemo;
   const displayedSkills = skillDemo ? demoSkills : realSkills;
 
+  if (loading || !user || user.role !== "JOB_SEEKER" || !user.isActive) {
+    return (
+      <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
+        {loading ? (
+          <p role="status">Loading...</p>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <p className="mb-3 font-medium">Please sign in as a candidate.</p>
+            <Link href="/login" className="text-sm font-semibold text-blue-700">Sign in</Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <CandidateLayout user={user} loading={loading}>
+    <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
       <div className="space-y-5 pb-8">
         <div className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
           <div>
@@ -237,7 +252,7 @@ export default function CandidateDashboardPage() {
         {quickMessage && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{quickMessage}</p>}
 
         <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Card className={summaryPanel}>
+          <Card className={summaryPanel + " dev07-action-card"}>
             <div className={summaryHeading}><h2>Profile completeness</h2></div>
             <div className="space-y-2">
               <p className="flex min-h-8 items-center text-2xl font-bold text-[#101d36]">{percent}%</p>
@@ -253,7 +268,7 @@ export default function CandidateDashboardPage() {
               <p className={summaryDescription}>Profile visibility is not verified yet.</p>
             </div>
           </Card>
-          <Card className={summaryPanel}>
+          <Card className={summaryPanel + " dev07-action-card"}>
             <div className={summaryHeading}><h2>Primary CV</h2>{demoCv && <DemoBadge/>}</div>
             <div className="space-y-2">
               <p className={summaryValue}><FileText size={20} className="shrink-0 text-red-500"/><span className="min-w-0 wrap-break-word">{cvName}</span></p>
@@ -262,7 +277,7 @@ export default function CandidateDashboardPage() {
             </div>
             <div className="mt-auto pt-1"><Link href="/candidate/cv-management" className={actionLink}>View my CVs</Link></div>
           </Card>
-          <Card className={summaryPanel}>
+          <Card className={summaryPanel + " dev07-action-card"}>
             <div className={summaryHeading}><h2>Data consent</h2></div>
             <div className="space-y-2">
               <p className={summaryValue}>{snapshot.localPrivacy === null ? "Privacy preferences" : snapshot.localPrivacy ? "Local draft: Allowed" : "Local draft: Not allowed"}</p>
@@ -291,8 +306,19 @@ export default function CandidateDashboardPage() {
 
         <div className="grid gap-4 xl:grid-cols-3">
           <Card className={panel}>
-            <h2 className="mb-4 text-sm font-bold">Complete your profile</h2>
-            <ul className="space-y-4">{sections.map(([label, href, done]) => <li key={label} className="flex items-center gap-2 text-xs">{done ? <Check size={15} className="text-emerald-600"/> : <Circle size={15} className="text-slate-400"/>}<span className="flex-1">{label}</span><Link href={href} className={actionLink}>{done ? "Edit" : "View"}</Link></li>)}</ul>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold">Complete your profile</h2>
+              <span className="text-xs font-medium text-slate-500">{sections.filter(([, , done]) => done).length} of {sections.length} complete</span>
+            </div>
+            <ul className="divide-y divide-slate-100">{sections.map(([label, href, done]) => (
+              <li key={label}>
+                <Link href={href} className="dev07-checklist-row flex min-h-10 items-center gap-2 rounded-lg px-2 py-2 text-sm text-slate-800">
+                  {done ? <Check size={16} className="shrink-0 text-emerald-600"/> : <Circle size={16} className="shrink-0 text-slate-400"/>}
+                  <span className="min-w-0 flex-1">{label}<span className="sr-only">{done ? ", complete" : ", incomplete"}</span></span>
+                  <span className="shrink-0 text-xs font-semibold text-blue-700">{done ? "Edit" : "View"}</span>
+                  <ArrowRight size={13} aria-hidden="true" className="shrink-0 text-blue-500"/>
+                </Link>
+              </li>))}</ul>
           </Card>
           <Card className={listPanel}>
             <div className={listHeading}>
@@ -300,7 +326,7 @@ export default function CandidateDashboardPage() {
                 <h2 className="text-sm font-bold">Skills snapshot</h2>
                 {skillDemo && <DemoBadge/>}
               </div>
-              <Link href="/candidate/profile/skills" className={actionLink + " shrink-0"}>Manage</Link>
+
             </div>
             <div className="mb-4 space-y-2">
               {displayedSkills.length > 0 ? displayedSkills.slice(0, 5).map(skill => (
@@ -308,7 +334,12 @@ export default function CandidateDashboardPage() {
                   <span className="min-w-0 wrap-break-word font-medium">{skill.name}</span>
                   <span className={listBadge}>{skill.level}</span>
                 </div>
-              )) : <p className="text-sm text-slate-500">No saved skills in this tab.</p>}
+              )) : <p className="rounded-lg bg-slate-50 p-4 text-sm text-slate-500">No saved skills yet. Add your skills and proficiency levels.</p>}
+            </div>
+            <div className={listFooter + " grid grid-cols-1 gap-2 min-[420px]:grid-cols-3"}>
+              {[["Manage skills", "skills"], ["Certifications", "certifications"], ["Projects", "projects"]].map(([label, path]) => (
+                <Link key={path} href={"/candidate/profile/" + path} className="dev07-quick-link flex min-h-10 items-center justify-center rounded-lg border border-blue-100 bg-blue-50/60 px-2 py-2 text-center text-xs font-semibold text-blue-700 hover:border-blue-300 hover:bg-blue-100">{label}</Link>
+              ))}
             </div>
           </Card>
           <Card className={listPanel}>
@@ -394,6 +425,6 @@ export default function CandidateDashboardPage() {
           </div>
         </form>
       </Modal>
-    </CandidateLayout>
+    </div>
   );
 }

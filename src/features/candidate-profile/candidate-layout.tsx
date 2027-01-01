@@ -1,1 +1,0 @@
-export { CandidateLayout } from "@/app/candidate/CandidateLayout";

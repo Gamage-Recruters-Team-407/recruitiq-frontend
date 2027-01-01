@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { getStoredUser } from "@/features/auth/utils/session";
 import { authService } from "@/features/auth/services/authService";
 import { draftKey } from "@/features/candidate-profile/use-candidate-draft";
 import { isRecordList, totalExperience, type RecordItem } from "@/features/candidate-profile/record-utils";
-import { CandidateLayout } from "@/app/candidate/CandidateLayout";
+import styles from "@/app/candidate/candidate-interactions.module.css";
 import {
   AlertTriangle,
   Check,
@@ -58,16 +58,17 @@ function ProfileField({
   readOnly?: boolean;
 }) {
   return (
-    <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-800">
+    <label className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-800">
       <span>{label}{required && " *"}</span>
       <input
-        className="h-9 min-w-0 rounded-md border border-slate-200 bg-white px-2 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+        className="min-h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 read-only:bg-slate-50 read-only:text-slate-600"
         type={type}
         value={value}
         onChange={onChange}
         required={required}
         readOnly={readOnly}
       />
+      {readOnly && <span className="text-xs font-normal text-slate-500">Managed by your sign-in account.</span>}
     </label>
   );
 }
@@ -84,11 +85,11 @@ function ProfileSelect({
   onChange: (event: ChangeEvent<HTMLSelectElement>) => void;
 }) {
   return (
-    <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate-800">
+    <label className="grid min-w-0 gap-1.5 text-sm font-medium text-slate-800">
       <span>{label}</span>
       <span className="relative">
         <select
-          className="h-9 w-full appearance-none rounded-md border border-slate-200 bg-white px-2 pr-7 text-sm font-normal outline-none focus:border-blue-500"
+          className="min-h-10 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-8 text-sm font-normal outline-none focus:border-blue-500"
           value={value}
           onChange={onChange}
         >
@@ -104,21 +105,58 @@ function ProfileSelect({
 function SectionCard({
   children,
   className = "",
-  id
+  id,
 }: {
-  id?: string;
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <section id={id} className={`scroll-mt-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}>
+    <section id={id} tabIndex={id ? -1 : undefined} className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${id ? "scroll-mt-24" : ""} ${className}`}>
       {children}
     </section>
   );
 }
 
+const profileSections = [
+  ["Personal & contact details", "personal-details"],
+  ["Work preferences", "work-preferences"],
+  ["Professional links", "professional-links"],
+  ["Professional summary", "professional-summary"],
+  ["Languages", "languages"],
+  ["Key projects", "key-projects"],
+] as const;
+
+function scrollToProfileSection(hash: string) {
+  const id = hash.replace(/^#/, "");
+  if (!profileSections.some(([, sectionId]) => sectionId === id)) return;
+  const section = document.getElementById(id);
+  if (!section) return;
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({
+    block: "start",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+}
+
 export default function CandidateProfilePage() {
+  // The candidate access guard may mount the form after navigation completes.
+  const profileFormRef = useCallback((node: HTMLFormElement | null) => {
+    if (!node) return;
+    const frame = requestAnimationFrame(() => scrollToProfileSection(window.location.hash));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  function navigateToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const hash = `#${id}`;
+    if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+    scrollToProfileSection(hash);
+  }
+
   const [accountId, setAccountId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [experienceMonths, setExperienceMonths] = useState(0);
   const [form, setForm] = useState<Profile>(initialProfile);
   const [savedForm, setSavedForm] = useState<Profile>(initialProfile);
@@ -191,44 +229,15 @@ export default function CandidateProfilePage() {
           setExperienceMonths(totalExperience(experience, new Date().toISOString().slice(0, 7)));
         }
       } catch {
-        setMessage("Could not load saved profile information.");
-        setMessageType("error");
+        if (active) {
+          setMessage("Could not load saved profile information.");
+          setMessageType("error");
+        }
+      } finally {
+        if (active) setLoading(false);
       }
     });
     return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    let frame = 0;
-    const observer = new MutationObserver(scrollToSection);
-
-    function scrollToSection() {
-      const id = window.location.hash.slice(1);
-      if (!id) return;
-      const target = document.getElementById(id);
-      if (!target) return;
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        target.scrollIntoView({ block: "start", behavior: "auto" });
-      });
-    }
-
-    function handleHash() {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      if (!window.location.hash) return;
-      observer.observe(document.body, { childList: true, subtree: true });
-      scrollToSection();
-    }
-
-    handleHash();
-    window.addEventListener("hashchange", handleHash);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      window.removeEventListener("hashchange", handleHash);
-    };
   }, []);
 
   const setValue = (key: keyof Profile) =>
@@ -251,6 +260,7 @@ export default function CandidateProfilePage() {
     Number(projects.length > 0);
 
   const percent = Math.round((completedItems / (requiredFields.length + 2)) * 100);
+  const hasChanges = JSON.stringify([form, languages, projects, relocate]) !== JSON.stringify([savedForm, savedLanguages, savedProjects, savedRelocate]);
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -356,8 +366,23 @@ export default function CandidateProfilePage() {
     setProjects(current => current.filter(item => item.name !== name));
   }
 
+  if (loading || !accountId) {
+    return (
+      <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
+        {loading ? (
+          <p role="status">Loading...</p>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <p className="mb-3 font-medium">Please sign in as a candidate.</p>
+            <Link href="/login" className="text-sm font-semibold text-blue-700">Sign in</Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <CandidateLayout>
+    <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
       <div className="w-full space-y-4">
 
               <div className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
@@ -373,18 +398,19 @@ export default function CandidateProfilePage() {
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={cancelChanges} className="h-9 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium hover:bg-slate-50">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span role="status" className={hasChanges ? "text-xs font-medium text-amber-700" : "text-xs text-slate-500"}>{hasChanges ? "Unsaved changes" : "No unsaved changes"}</span>
+                  <button type="button" disabled={!hasChanges} onClick={cancelChanges} className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium hover:bg-slate-50 disabled:opacity-50">
                     Cancel
                   </button>
-                  <button type="submit" form="profile-form" className="inline-flex h-9 items-center gap-1.5 rounded-md bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
+                  <button type="submit" form="profile-form" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3 text-sm font-semibold text-white hover:bg-blue-700">
                     <Save className="size-3" /> Save changes
                   </button>
                 </div>
               </div>
 
               {message && (
-                <p role="status" className={`mb-3 rounded-md border px-3 py-2 text-sm ${
+                <p role={messageType === "error" ? "alert" : "status"} className={`mb-3 rounded-md border px-3 py-2 text-sm ${
                   messageType === "success"
                     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                     : messageType === "notice" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-red-200 bg-red-50 text-red-800"
@@ -393,9 +419,9 @@ export default function CandidateProfilePage() {
                 </p>
               )}
 
-              <form id="profile-form" onSubmit={save} className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_290px]">
+              <form ref={profileFormRef} id="profile-form" onSubmit={save} className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_290px]">
 
-                <div className="space-y-3">
+                <div className="min-w-0 space-y-4">
                   <SectionCard id="personal-details">
                     <div className="mb-3 flex items-center gap-2.5">
                       <span className="grid size-9 place-items-center rounded-full bg-[#101d36] text-xs font-semibold text-white">
@@ -407,7 +433,7 @@ export default function CandidateProfilePage() {
                       </div>
                     </div>
 
-                    <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">
+                    <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                       <ProfileField label="Full name" required value={form.fullName} onChange={setValue("fullName")} />
                       <ProfileField label="Headline / target role" required value={form.headline} onChange={setValue("headline")} />
                       <ProfileField label="Email" required readOnly type="email" value={form.email} onChange={setValue("email")} />
@@ -465,6 +491,7 @@ export default function CandidateProfilePage() {
                         )}
                       </div>
 
+                      {languages.length === 0 && !addingLanguage && <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">No languages added yet. Add a language and your proficiency.</p>}
                       <ul className="space-y-2">
                         {languages.map(item => (
                           <li key={item.name} className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 text-xs last:border-0">
@@ -503,6 +530,7 @@ export default function CandidateProfilePage() {
                         )}
                       </div>
 
+                      {projects.length === 0 && !addingProject && <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">Showcase a project you have worked on.</p>}
                       <ul className="space-y-3">
                         {projects.map(item => (
                           <li key={item.name} className="border-b border-slate-100 pb-2 last:border-0">
@@ -551,9 +579,9 @@ export default function CandidateProfilePage() {
                       <div className="dev07-progress-fill h-full rounded-full bg-blue-600" style={{ width: `${percent}%` }} />
                     </div>
                     <ul className="mt-3 space-y-1 text-xs text-amber-700">
-                      {languages.length === 0 && <li className="flex gap-1"><AlertTriangle className="size-3" /> Add a language</li>}
-                      {projects.length === 0 && <li className="flex gap-1"><AlertTriangle className="size-3" /> Add a project</li>}
-                      {completedFields < requiredFields.length && <li className="flex gap-1"><AlertTriangle className="size-3" /> Complete required fields</li>}
+                      {languages.length === 0 && <li><a href="#languages" onClick={event => navigateToSection(event, "languages")} className="flex items-center gap-1 rounded-md py-1"><AlertTriangle className="size-3.5 shrink-0" /> Add a language <span aria-hidden="true">→</span></a></li>}
+                      {projects.length === 0 && <li><a href="#key-projects" onClick={event => navigateToSection(event, "key-projects")} className="flex items-center gap-1 rounded-md py-1"><AlertTriangle className="size-3.5 shrink-0" /> Add a project <span aria-hidden="true">→</span></a></li>}
+                      {completedFields < requiredFields.length && <li><a href="#personal-details" onClick={event => navigateToSection(event, "personal-details")} className="flex items-center gap-1 rounded-md py-1"><AlertTriangle className="size-3.5 shrink-0" /> Complete required fields <span aria-hidden="true">→</span></a></li>}
                     </ul>
                   </SectionCard>
 
@@ -579,9 +607,11 @@ export default function CandidateProfilePage() {
                   <SectionCard>
                     <h2 className="mb-3 text-sm font-bold">On this page</h2>
                     <ul className="space-y-3 text-xs">
-                      {[["Personal & contact details", "personal-details"], ["Work preferences", "work-preferences"], ["Professional links", "professional-links"], ["Professional summary", "professional-summary"], ["Languages", "languages"], ["Key projects", "key-projects"]].map(([section, anchor]) => (
-                        <li key={section} className="flex items-center gap-2">
-                          <Check className="size-3 text-emerald-600" /><a href={`#${anchor}`} className="text-blue-700 hover:underline">{section}</a>
+                      {profileSections.map(([label, id]) => (
+                        <li key={id}>
+                          <a href={`#${id}`} onClick={event => navigateToSection(event, id)} className="flex items-center gap-2 rounded-sm text-slate-700 hover:text-blue-700">
+                            <span className="size-1.5 shrink-0 rounded-full bg-slate-400" aria-hidden="true" />{label}
+                          </a>
                         </li>
                       ))}
                     </ul>
@@ -596,6 +626,6 @@ export default function CandidateProfilePage() {
                 </aside>
               </form>
             </div>
-    </CandidateLayout>
+    </div>
   );
 }

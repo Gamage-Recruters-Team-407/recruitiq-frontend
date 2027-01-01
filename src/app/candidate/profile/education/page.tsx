@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { CandidateLayout } from "@/app/candidate/CandidateLayout";
+import styles from "@/app/candidate/candidate-interactions.module.css";
 import {
   GraduationCap,
   Sparkles,
@@ -11,6 +11,7 @@ import {
   Trash2,
   Info,
   X,
+  Search,
 } from "lucide-react";
 
 import {
@@ -63,7 +64,8 @@ export default function EducationPage() {
   const [education, setEducation] = useState<Education[]>([]);
   const [form, setForm] = useState<Education>(emptyEducation);
 
-  const [showDemo, setShowDemo] = useState(true);
+  const [showDemo, setShowDemo] = useState(false);
+  const [query, setQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteItem, setDeleteItem] = useState<Education | null>(null);
   const editPanel = modalOpen && Boolean(form.id);
@@ -206,6 +208,7 @@ export default function EducationPage() {
           : "Qualification added successfully."
       );
 
+      setQuery("");
       closeModal();
     }
   }
@@ -226,6 +229,12 @@ export default function EducationPage() {
 
   const sortedEducation = [...education].sort(
     (a, b) => Number(b.year) - Number(a.year)
+  );
+
+  const visibleEducation = sortedEducation.filter(item =>
+    [item.institution, item.qualification, item.field, item.year, item.gpa].some(value =>
+      String(value || "").toLowerCase().includes(query.trim().toLowerCase())
+    )
   );
 
   const educationForm = (
@@ -311,7 +320,7 @@ export default function EducationPage() {
             </p>
           )}
 
-          <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">Qualifications are saved as a draft in this browser tab.</p>
+          <p className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800">Required fields are marked *. Qualifications stay in this browser tab.</p>
           </div>
           <div className={"flex shrink-0 flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 " + (editPanel ? "" : "mt-3")}>
 
@@ -328,26 +337,23 @@ export default function EducationPage() {
         </form>
   );
 
+  if (loading || !user || user.role !== "JOB_SEEKER" || !user.isActive) {
+    return (
+      <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
+        {loading ? (
+          <p role="status">Loading...</p>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <p className="mb-3 font-medium">Please sign in as a candidate.</p>
+            <Link href="/login" className="text-sm font-semibold text-blue-700">Sign in</Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <CandidateLayout user={user} loading={loading}>
-      {loading ? (
-            <Card className="p-5 shadow-sm">
-              <p role="status">Loading qualifications...</p>
-            </Card>
-          ) : !user || user.role !== "JOB_SEEKER" ? (
-            <Card className="space-y-3 p-5">
-              <h2 className="font-bold">Sign in as a candidate</h2>
-
-              <Link
-                href="/login"
-                className="text-sm font-semibold text-blue-600"
-              >
-                Go to login
-              </Link>
-            </Card>
-          ) : (
-            <>
-
+    <div className={`mx-auto w-full max-w-7xl px-4 py-4 md:px-8 ${styles.content}`}>
               {/* Page heading */}
 
               <div className="mb-5 flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-linear-to-br from-surface via-surface to-primary/5 p-4 sm:p-6">
@@ -368,7 +374,7 @@ export default function EducationPage() {
                   </p>
                 </div>
 
-                <Button leftIcon={<Plus />} onClick={openAdd}>
+                <Button leftIcon={<Plus />} onClick={openAdd} disabled={modalOpen}>
                   Add qualification
                 </Button>
 
@@ -394,7 +400,15 @@ export default function EducationPage() {
 
               <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
 
-                <div className="space-y-4">
+                <div className="min-w-0 space-y-4">
+                  {sortedEducation.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3">
+                    <div className="relative min-w-0 flex-1">
+                      <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"/>
+                      <input type="search" aria-label="Search qualifications" placeholder="Search qualifications" value={query} onChange={event => setQuery(event.target.value)} className={inputClass + " pl-10"}/>
+                    </div>
+                    <span role="status" className="text-xs font-medium text-slate-600">{visibleEducation.length} of {sortedEducation.length} records</span>
+                  </div>}
+                  {sortedEducation.length > 0 && visibleEducation.length === 0 && <Card className="space-y-3 p-6 text-center"><h2 className="font-semibold">No matching qualifications</h2><p className="text-sm text-slate-500">Try another search term.</p><Button variant="outline" onClick={() => setQuery("")}>Clear search</Button></Card>}
 
                   {sortedEducation.length === 0 && showDemo && (
                     <Card className="space-y-3 p-4 sm:p-5">
@@ -411,10 +425,9 @@ export default function EducationPage() {
                       ))}
                     </Card>
                   )}
-                  {sortedEducation.length === 0 && !showDemo && <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setShowDemo(true)}>Show demo examples</button>}
                   {sortedEducation.length === 0 ? (
 
-                    <Card className="p-10 text-center shadow-sm">
+                    <Card className="p-6 text-center shadow-sm sm:p-10">
 
                       <div className="mx-auto mb-4 grid size-14 place-items-center rounded-xl bg-blue-50 text-blue-600">
                         <GraduationCap size={28} />
@@ -432,15 +445,17 @@ export default function EducationPage() {
                         className="mt-4"
                         leftIcon={<Plus />}
                         onClick={openAdd}
+                        disabled={modalOpen}
                       >
                         Add qualification
                       </Button>
+                      {!showDemo && <div className="mt-3"><button type="button" className="min-h-9 text-xs font-semibold text-blue-700 hover:underline" onClick={() => setShowDemo(true)}>Show demo examples</button></div>}
 
                     </Card>
 
                   ) : (
 
-                    sortedEducation.map((item) => (
+                    visibleEducation.map((item) => (
                       <Card key={item.id} className={`dev07-action-card p-5 shadow-sm ${editPanel && form.id === item.id ? "border-blue-400 ring-1 ring-blue-100" : ""}`}>
 
                         <div className="flex items-start gap-3">
@@ -460,7 +475,7 @@ export default function EducationPage() {
                             </p>
 
                             <p className="mt-2 text-xs text-slate-500">
-                              Graduated: {item.year}
+                              {Number(item.year) > new Date().getFullYear() ? "Expected graduation:" : "Graduated:"} {item.year}
                             </p>
 
                             {item.gpa && (
@@ -482,6 +497,8 @@ export default function EducationPage() {
                               variant="outline"
                               className="transition-colors hover:border-blue-300 hover:bg-blue-50"
                               aria-label="Edit qualification"
+                              title="Edit qualification"
+                              disabled={modalOpen}
                               onClick={() => openEdit(item)}
                             >
                               <Pencil size={15} />
@@ -492,6 +509,8 @@ export default function EducationPage() {
                               variant="outline"
                               className="transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700"
                               aria-label="Delete qualification"
+                              title="Delete qualification"
+                              disabled={modalOpen}
                               onClick={() => setDeleteItem(item)}
                             >
                               <Trash2 size={15} />
@@ -506,14 +525,15 @@ export default function EducationPage() {
 
                   )}
 
-                  <button
+                  {sortedEducation.length > 0 && <button
                     type="button"
+                    disabled={modalOpen}
                     onClick={openAdd}
                     className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-blue-300 bg-white p-4 text-sm font-semibold text-blue-600 hover:bg-blue-50"
                   >
                     <Plus size={16} />
                     Add another qualification
-                  </button>
+                  </button>}
 
                   <Card className="p-5 shadow-sm">
 
@@ -606,8 +626,6 @@ export default function EducationPage() {
 
               </div>
 
-            </>
-          )}
       {/* Add and edit qualification modal */}
 
       <Modal
@@ -634,6 +652,6 @@ export default function EducationPage() {
         danger
       />
 
-    </CandidateLayout>
+    </div>
   );
 }
