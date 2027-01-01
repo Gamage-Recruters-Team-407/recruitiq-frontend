@@ -323,6 +323,13 @@ const savedExamples: Job[] = [
   },
 ];
 
+// Synthetic company fixtures only. Saved examples can override the base employer.
+for (const job of [...jobs, ...savedExamples]) {
+  if (job.company === "Lumofern Labs" || job.company === "Tidequill Systems") {
+    job.demoVerification = "verified";
+  }
+}
+
 export function getPublishedJobs() {
   return jobs.filter((job) => job.status === "published");
 }
