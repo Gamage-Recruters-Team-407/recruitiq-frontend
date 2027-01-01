@@ -1,9 +1,10 @@
 // src/app/interviewer/interviews/[id]/feedback-summary/page.tsx
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { UnifiedDashboardLayout } from "@/components/layouts/UnifiedDashboardLayout";
 import {
   DEV21_API_BASE,
   DEMO_USERS,
@@ -12,7 +13,7 @@ import {
   detectLiveJwtToken,
 } from "@/features/scorecards/utils/dev21Auth";
 
-export default function ConsolidatedFeedbackSummaryPage() {
+function ConsolidatedFeedbackSummaryContent() {
   const params = useParams<{ id: string }>();
   const interviewId = String(params?.id || "int-dev21-001");
 
@@ -226,5 +227,15 @@ export default function ConsolidatedFeedbackSummaryPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function ConsolidatedFeedbackSummaryPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-slate-500">Loading panel feedback summary...</div>}>
+      <UnifiedDashboardLayout role="interviewer">
+        <ConsolidatedFeedbackSummaryContent />
+      </UnifiedDashboardLayout>
+    </Suspense>
   );
 }
