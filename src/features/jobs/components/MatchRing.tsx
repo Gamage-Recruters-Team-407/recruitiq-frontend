@@ -127,7 +127,7 @@ export function MatchRing({
           font-bold tabular-nums text-navy
         "
         style={{
-          fontSize: `${Math.round(size * 0.26)}px`,
+          fontSize: `${Math.round(size * (value === 100 ? 0.21 : 0.26))}px`,
           lineHeight: 1,
         }}
       >

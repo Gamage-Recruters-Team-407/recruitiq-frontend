@@ -2,6 +2,7 @@ export type Job = {
   // Provisional display fields pending the DEV-11 contract. Dates are ISO calendar days.
   reference: string;
   companyInitials: string;
+  demoVerification?: "verified";
   companyLogo?: string;
   arrangement: "On-site" | "Hybrid" | "Remote";
   seniority: "Intern" | "Junior" | "Mid" | "Senior";
