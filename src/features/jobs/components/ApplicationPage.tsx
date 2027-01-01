@@ -120,7 +120,7 @@ function Confirmation({ receipt, job, fallbackTitle, existing }: {
       <div className={`mt-3 ${styles.receiptReveal} ${styles.revealThird}`}>
         <p className="flex items-start gap-2.5 rounded-xl bg-ai/10 px-3 py-2.5 text-left text-[13px] leading-snug text-navy">
           <Info aria-hidden size={18} className="mt-0.5 shrink-0 text-ai-text" />
-          <span><strong>Demo receipt only.</strong> Nothing was sent to the employer. Tracking opens a placeholder until the application service is connected.</span>
+          <span><strong>Demo receipt only.</strong> Nothing was sent to the employer. Tracking shows your demo application receipt. Live status updates are not connected yet.</span>
         </p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:justify-center">
           <Link className="rq-focus inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-inverse hover:bg-primary-hover motion-safe:transition motion-safe:active:scale-95"

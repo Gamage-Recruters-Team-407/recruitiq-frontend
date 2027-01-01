@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Banknote, BriefcaseBusiness, ChartColumn, Check, Clock, MapPin, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Banknote, BriefcaseBusiness, ChartColumn, Check, Clock, TriangleAlert, MapPin, Sparkles } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui";
 import { bookmarkProfiles as demo } from "../services/demoCandidate";
 import type { Job } from "../types/job";
-import { formatDate, formatExperience, formatSalary } from "../utils/jobDetails";
+import { CompanyVerificationBadge } from "./CompanyVerificationBadge";
+import { demoRequirements, skillMatches, formatDate, formatExperience, formatSalary } from "../utils/jobDetails";
 import { JobActions, JobApplyButton } from "./JobActions";
 import { JobDetailsInteractions } from "./JobDetailsInteractions";
 import { MatchRing } from "./MatchRing";
@@ -41,6 +42,7 @@ function JobHeader({ job }: { job: Job }) {
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-secondary-foreground">
               <strong className="text-navy">{job.company}</strong>
+              <CompanyVerificationBadge job={job} />
               <span>· Posted <time dateTime={job.publishedAt}>{formatDate(job.publishedAt)}</time></span>
               <span>· {job.openings} {job.openings === 1 ? "opening" : "openings"}</span>
               {status && <Badge variant="information">Demo application · {status}</Badge>}
@@ -67,18 +69,18 @@ function JobHeader({ job }: { job: Job }) {
   );
 }
 
-function MatchBanner({ job }: { job: Job }) {
+function MatchBanner({ job, showCoverage }: { job: Job; showCoverage: boolean }) {
   const profile = demo[job.id];
   if (!profile) return null;
   const total = job.mustHave?.length ?? 0;
   return (
-    <Card className={`${panel} flex flex-wrap items-center gap-4 border-ai/20 bg-linear-to-br from-surface to-ai/5`}>
+    <Card className={`${panel} flex flex-wrap items-center gap-4 border-ai/20`}>
       <MatchRing score={profile.match} size={60} strokeWidth={4.5} animateCount />
       <div className="space-y-1">
         <h2 className="flex items-center gap-2 text-[13px] font-semibold text-secondary-foreground">
           <Sparkles aria-hidden size={16} className="text-ai" />Demo match
         </h2>
-        {total > 0 && profile.covered != null && (
+        {showCoverage && total > 0 && profile.covered != null && (
           <div className="flex flex-wrap items-center gap-2">
             <strong>{profile.covered === total ? "Strong fit" : "Stretch role"}</strong>
             <Badge className="bg-accent/20 text-navy">{profile.covered} of {total} must-have skills</Badge>
@@ -89,6 +91,10 @@ function MatchBanner({ job }: { job: Job }) {
         {profile.explanation && <p className="font-medium text-navy">{profile.explanation}</p>}
         <p>Illustrative score from sample data. No CV has been analysed.</p>
       </div>
+      <button type="button" disabled className="flex flex-wrap items-center gap-1 text-xs font-semibold text-secondary-foreground">
+        View skill gap analysis <ArrowRight aria-hidden size={14} />
+        <span className="basis-full text-left font-normal">Unavailable in this demo</span>
+      </button>
     </Card>
   );
 }
@@ -104,24 +110,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-// Optional text comparison; not an AI evaluation or verified competency.
-function skillMatches(name: string, candidateSkills: readonly string[]) {
-  const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
-  const required = normalize(name);
-  if (!required) return false;
-  return candidateSkills.some((skill) => {
-    const candidate = normalize(skill);
-    if (!candidate) return false;
-    if (candidate === required) return true;
-    // Phrase overlap, not arbitrary character substrings (Java vs JavaScript).
-    return (required.length >= 4 && ` ${candidate} `.includes(` ${required} `))
-      || (candidate.length >= 4 && ` ${required} `.includes(` ${candidate} `));
-  });
-}
-
-function SkillList({ title, skills, candidateSkills }: {
+function SkillList({ title, skills, candidateSkills, demoMatches }: {
   title: string;
   skills?: string[];
+  demoMatches?: readonly string[];
   candidateSkills?: readonly string[];
 }) {
   return (
@@ -129,23 +121,20 @@ function SkillList({ title, skills, candidateSkills }: {
       <h3 className="mb-2 text-[13px] font-semibold text-navy">{title}</h3>
       {skills?.length ? (
         <ul className="space-y-2">
-          {skills.map((name, index) => {
-            const matched = candidateSkills === undefined ? undefined : skillMatches(name, candidateSkills);
+          {skills.map((name) => {
+            const matched = candidateSkills === undefined
+              ? demoMatches?.includes(name)
+              : skillMatches(name, candidateSkills);
+            const tone = matched === undefined ? "bg-surface-secondary text-secondary-foreground"
+              : matched ? "bg-success/10 text-success-text" : "bg-warning/15 text-warning-text";
             return (
-              <li key={name} className="rounded-lg border border-border bg-surface-secondary/70 px-3 py-2 text-[13px] font-medium text-navy">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{name}</span>
-                  {matched !== undefined && (
-                    <span className={`flex items-center gap-1 text-[11.5px] ${matched ? "text-teal-hover" : "text-secondary-foreground"}`}>
-                      {matched && <Check aria-hidden size={14} />}{matched ? "Matched" : "Not matched"}
-                    </span>
-                  )}
-                </div>
-                {matched !== undefined && (
-                  <div aria-hidden="true" className="mt-2 h-1 overflow-hidden rounded-full bg-border">
-                    {matched && <div className={`h-full w-full rounded-full bg-teal-hover ${motion.fill}`} style={{ animationDelay: `${index * 60}ms`, animationFillMode: "backwards" }} />}
-                  </div>
-                )}
+              <li key={name} className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-[13px] motion-safe:transition-shadow hover:shadow-sm ${tone}`}>
+                {matched === true && <Check aria-hidden size={15} />}
+                {matched === false && <TriangleAlert aria-hidden size={15} />}
+                <span className="wrap-anywhere font-semibold text-navy">{name}</span>
+                <span className="ml-auto text-xs">
+                  {matched === undefined ? "Unknown" : matched ? "Matched" : "Not matched"}
+                </span>
               </li>
             );
           })}
@@ -200,6 +189,7 @@ export function JobDetails({ job, related, candidateSkills, screeningQuestions }
   candidateSkills?: readonly string[];
   screeningQuestions?: readonly ScreeningPreviewQuestion[];
 }) {
+  const demoMatches = demoRequirements(job.mustHave, demo[job.id]);
   const allSkills = [...job.mustHave, ...job.niceToHave];
   const matchedCount = candidateSkills === undefined ? undefined : allSkills.filter((skill) => skillMatches(skill, candidateSkills)).length;
 
@@ -229,7 +219,7 @@ export function JobDetails({ job, related, candidateSkills, screeningQuestions }
         </Link>
       </nav>
       <JobHeader job={job} />
-      <MatchBanner job={job} />
+      <MatchBanner job={job} showCoverage={candidateSkills === undefined} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-4">
           <Section title="About the role"><p className="max-w-[70ch] text-[13.5px] leading-[1.68]">{job.description}</p></Section>
@@ -237,11 +227,11 @@ export function JobDetails({ job, related, candidateSkills, screeningQuestions }
           <Section title="Skills">
             <p className="mb-3 text-xs text-secondary-foreground">
               {matchedCount === undefined
-                ? "Profile skill comparison is not available in this demo."
+                ? demoMatches ? "Demo comparison of must-have skills only. No CV has been analysed." : "Skill comparison unavailable in this demo."
                 : `${matchedCount} of ${allSkills.length} listed skills matched by text comparison. Not a verified competency assessment.`}
             </p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <SkillList title="Must-have" skills={job.mustHave} candidateSkills={candidateSkills} />
+              <SkillList title="Must-have" skills={job.mustHave} demoMatches={demoMatches} candidateSkills={candidateSkills} />
               <SkillList title="Nice-to-have" skills={job.niceToHave} candidateSkills={candidateSkills} />
             </div>
           </Section>
@@ -260,36 +250,23 @@ export function JobDetails({ job, related, candidateSkills, screeningQuestions }
           )}
           <RevealSection><ScreeningPreview questions={screeningQuestions ?? questionsFor(job)} /></RevealSection>
         </div>
-        <aside className="min-w-0 space-y-4 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:rounded-xl lg:p-1">
+        <aside className="min-w-0 space-y-4">
           <Summary job={job} />
-          <Card className={`${panel} space-y-3`}>
-              <div className="flex items-center gap-3">
+          <RevealSection>
+            <Card className={`${panel} space-y-4`}>
+              <div className="flex flex-wrap items-center gap-3">
                 <CompanyMark job={job} small />
-
-                <div className="min-w-0">
-                  <h2 className="text-[14.5px] font-bold text-navy">
-                    {job.company}
-                  </h2>
-
-                  <p className="text-xs text-secondary-foreground">
-                    Hiring company
-                  </p>
+                <div className="min-w-0 flex-1 basis-40 space-y-1">
+                  <h2 className="wrap-anywhere text-base font-bold text-navy">{job.company}</h2>
+                  <CompanyVerificationBadge job={job} />
                 </div>
               </div>
-
-              <p className="text-[13px] leading-[1.68] text-secondary-foreground">
-                Additional company information will be available
-                once the company profile is connected.
-              </p>
-
-              <Button
-                variant="outline"
-                disabled
-                className="w-full border-border"
-              >
-                View company profile
+              <Button variant="outline" disabled className="w-full border-border">
+                View company profile <ArrowRight aria-hidden size={15} />
               </Button>
+              <p className="text-center text-xs text-secondary-foreground">Company profile unavailable</p>
             </Card>
+          </RevealSection>
           {related.length > 0 && (
             <Section title="Similar jobs">
               <ul className="space-y-2">
