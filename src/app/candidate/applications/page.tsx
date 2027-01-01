@@ -1,9 +1,5 @@
+import { MyApplications } from "@/features/jobs/components/MyApplications";
+
 export default function Page() {
-  return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        applications
-      </h1>
-    </main>
-  );
+  return <MyApplications />;
 }

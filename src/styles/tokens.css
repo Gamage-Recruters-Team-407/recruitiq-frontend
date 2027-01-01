@@ -1,14 +1,17 @@
 @theme static {
+  /* RecruitIQ Brand Colour Palette */
+  --color-midnight-navy: #101d36;
   --color-primary: #2563eb;
-  --color-navy: #0f172a;
-  --color-secondary: var(--color-navy);
+  --color-navy: #101d36;
+  --color-dark-slate: #0f172a;
+  --color-secondary: var(--color-midnight-navy);
   --color-accent: #14b8a6;
   --color-ai: #8b5cf6;
   --color-background: #f8fafc;
   --color-surface: #ffffff;
   --color-surface-secondary: #f1f5f9;
   --color-border: #e2e8f0;
-  --color-foreground: var(--color-navy);
+  --color-foreground: var(--color-dark-slate);
   --color-secondary-foreground: #475569;
   --color-muted: #64748b;
   --color-inverse: var(--color-surface);
