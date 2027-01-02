@@ -112,6 +112,7 @@ export function DashboardLayout({
   navItems,
   sections,
   envLabel,
+  statusCard,
   user,
   topBar,
   footer,
@@ -123,70 +124,107 @@ export function DashboardLayout({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const allItems: DashboardNavItem[] =
+  const normalizedSections: DashboardNavSection[] =
     sections && sections.length > 0
-      ? sections.flatMap((section) => section.items)
-      : (navItems ?? []);
+      ? sections
+      : [{ title: "", items: navItems ?? [] }];
 
   const renderSidebarContent = (onItemClick?: () => void) => (
-    <div className="flex h-full flex-col justify-between px-3 py-4">
+    <div className="flex min-h-0 flex-1 flex-col justify-between px-3.5 py-4">
       <nav
         aria-label={`${roleLabel} navigation`}
-        className="space-y-1 overflow-y-auto"
+        className="min-h-0 flex-1 space-y-6 overflow-y-auto pr-0.5"
       >
-        {allItems.map((item) => {
-          const isActive =
-            pathname === item.href || pathname.startsWith(`${item.href}/`);
-          const Icon = item.icon ? ICON_MAP[item.icon] : LayoutGrid;
+        {normalizedSections.map((section, sectionIdx) => (
+          <div key={section.title ?? sectionIdx}>
+            {section.title && (
+              <div className="mb-2.5 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#94A3B8]">
+                {section.title}
+              </div>
+            )}
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onItemClick}
-              className={cn(
-                "flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium motion-safe:transition-colors duration-fast rq-focus",
-                isActive
-                  ? "bg-[#2563EB] text-white"
-                  : "text-[#CBD5E1] hover:bg-white/10 hover:text-white",
-              )}
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Icon
-                  className="h-4 w-4 shrink-0 opacity-90"
-                  aria-hidden="true"
-                />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {item.badge !== undefined && (
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                    isActive
-                      ? "bg-white/20 text-white"
-                      : badgeClasses(item.badgeTone),
-                  )}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </Link>
-          );
-        })}
+            <ul className="space-y-2.5">
+              {section.items.map((item) => {
+                const isActive =
+                  pathname === item.href ||
+                  (item.href !== "/" && pathname.startsWith(`${item.href}/`));
+                const Icon = item.icon ? ICON_MAP[item.icon] : LayoutGrid;
+
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={onItemClick}
+                      className={cn(
+                        "group flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-medium leading-5 motion-safe:transition-all duration-fast rq-focus",
+                        isActive
+                          ? "border border-[#38BDF8]/25 bg-[#192D52] text-white shadow-[0_6px_18px_rgba(2,6,23,0.35)]"
+                          : "border border-transparent text-[#CBD5E1] hover:border-white/10 hover:bg-white/[0.06] hover:text-white",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Icon
+                          className={cn(
+                            "h-4 w-4 shrink-0 transition-colors",
+                            isActive
+                              ? "text-[#38BDF8]"
+                              : "text-[#94A3B8] group-hover:text-white",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.badge !== undefined && (
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            isActive
+                              ? "bg-[#38BDF8]/20 text-[#BAE6FD]"
+                              : badgeClasses(item.badgeTone),
+                          )}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {sectionIdx < normalizedSections.length - 1 && (
+              <div className="mt-5 border-t border-white/10" />
+            )}
+          </div>
+        ))}
+
+        {statusCard && (
+          <div className="rounded-2xl border border-white/10 bg-white/[0.035] p-3.5">
+            <div className="text-xs font-semibold text-[#38BDF8]">
+              {statusCard.title}
+            </div>
+            {statusCard.subtitle && (
+              <div className="mt-1.5 flex items-center gap-2 text-xs font-medium text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                <span className="truncate">{statusCard.subtitle}</span>
+              </div>
+            )}
+          </div>
+        )}
       </nav>
 
       {(envLabel || user) && (
-        <div className="mt-3 shrink-0 space-y-2 pt-2">
+        <div className="mt-4 shrink-0 space-y-2.5 border-t border-white/10 pt-3.5">
           {envLabel && (
-            <div className="flex items-center gap-2 rounded-lg bg-[#18294A] px-3 py-2 text-xs text-[#CBD5E1]">
-              <span className="h-2 w-2 rounded-full bg-[#14B8A6]" />
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#18294A]/90 px-3 py-2 text-xs text-[#CBD5E1]">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#14B8A6]" />
               <span className="truncate">{envLabel}</span>
             </div>
           )}
 
           {user && (
-            <div className="flex items-center gap-2.5 rounded-lg bg-[#18294A] px-2.5 py-2">
-              <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-xs font-bold text-white">
+            <div className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-[#18294A]/90 px-3 py-2.5">
+              <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1D3668] text-xs font-bold text-white ring-1 ring-[#38BDF8]/30">
                 {user.initials}
                 {user.statusDot && (
                   <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#18294A] bg-[#10B981]" />
@@ -215,86 +253,89 @@ export function DashboardLayout({
     <div
       className={cn(
         inter.variable,
-        "flex h-screen w-full flex-col overflow-hidden bg-[#F8FAFC] text-[#0F172A] font-[family-name:var(--font-inter)]",
+        "flex h-screen w-full overflow-hidden bg-[#F8FAFC] text-[#0F172A] font-[family-name:var(--font-inter)]",
       )}
     >
-      {/* Locked Full-Width Top Navbar */}
-      <div className="shrink-0">
-        {topBar ?? (
-          <PublicNavbar
-            roleLabel={roleLabel}
-            user={user}
-            onOpenMobileMenu={() => setMobileOpen(true)}
-            onSearch={onSearch}
-          />
-        )}
-      </div>
-
-      {/* Middle Row: Sidebar (full height) + Right Column (Main + Footer) */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Locked Desktop Sidebar */}
-        <aside
-          style={{ backgroundColor: "#101D36" }}
-          className="hidden h-full w-64 shrink-0 flex-col overflow-hidden text-white lg:flex"
-        >
-          {renderSidebarContent()}
-        </aside>
-
-        {/* Mobile Drawer */}
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-[#0F172A]/60"
-              onClick={() => setMobileOpen(false)}
-              aria-hidden="true"
+      {/* Locked Desktop Sidebar*/}
+      <aside
+        style={{ backgroundColor: "#101D36" }}
+        className="hidden h-full w-[272px] shrink-0 flex-col overflow-hidden border-r border-white/10 text-white lg:flex"
+      >
+        <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-4">
+          <Link href="/" className="inline-flex min-w-0 items-center">
+            <img
+              src="/recruitiq-logo-on-video.png"
+              alt="RecruitIQ"
+              className="h-8 w-auto max-w-[220px] object-contain"
             />
-            <aside
-              style={{ backgroundColor: "#101D36" }}
-              className="relative z-50 flex h-full w-64 flex-col text-white shadow-modal"
-            >
-              <div className="flex h-16 shrink-0 items-center justify-between px-4">
-                <div className="inline-flex items-center rounded-lg bg-white px-3 py-1.5 shadow-sm">
-                  <img
-                    src="/recruitiq-logo.png"
-                    alt="RecruitIQ"
-                    className="h-6 w-auto object-contain"
-                  />
-                </div>
-                <button
-                  type="button"
-                  aria-label="Close navigation menu"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-md p-1.5 text-[#94A3B8] hover:bg-white/10 hover:text-white rq-focus"
-                >
-                  <X className="h-5 w-5" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                {renderSidebarContent(() => setMobileOpen(false))}
-              </div>
-            </aside>
+          </Link>
+        </div>
+
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-[#0F172A]/60"
+            onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            style={{ backgroundColor: "#101D36" }}
+            className="relative z-50 flex h-full w-[272px] shrink-0 flex-col border-r border-white/10 text-white shadow-modal"
+          >
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
+              <Link href="/" className="inline-flex min-w-0 items-center">
+                <img
+                  src="/recruitiq-logo-on-video.png"
+                  alt="RecruitIQ"
+                  className="h-8 w-auto max-w-[190px] object-contain"
+                />
+              </Link>
+              <button
+                type="button"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-md p-1.5 text-[#94A3B8] hover:bg-white/10 hover:text-white rq-focus"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              {renderSidebarContent(() => setMobileOpen(false))}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Right Column: Top Bar  + Scrollable Main + Footer */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="h-16 shrink-0 border-b border-white/10 bg-[#101D36] [&>header]:h-full [&>nav]:h-full [&_*]:!border-l-0 [&_*]:!divide-x-0 [&_.w-px]:!hidden [&_[role='separator']]:!hidden [&_hr]:!hidden [&_a[href='/']]:hidden [&_img[src*='logo']]:hidden">
+          {topBar ?? (
+            <PublicNavbar
+              roleLabel={roleLabel}
+              user={user}
+              onOpenMobileMenu={() => setMobileOpen(true)}
+              onSearch={onSearch}
+            />
+          )}
+        </div>
+
+        {headerRight && (
+          <div className="flex shrink-0 items-center justify-end border-b border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-6">
+            <div className="flex items-center gap-2">{headerRight}</div>
           </div>
         )}
 
-        {/* Right Column: Scrollable Main + Locked Bottom Footer */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          {headerRight && (
-            <div className="flex shrink-0 items-center justify-end border-b border-[#E2E8F0] bg-white px-4 py-2.5 sm:px-6">
-              <div className="flex items-center gap-2">{headerRight}</div>
-            </div>
-          )}
+        <main
+          className={cn("min-h-0 flex-1 overflow-y-auto p-4 sm:p-6", className)}
+        >
+          {children}
+        </main>
 
-          <main
-            className={cn(
-              "min-h-0 flex-1 overflow-y-auto p-4 sm:p-6",
-              className,
-            )}
-          >
-            {children}
-          </main>
-
-          {footer && <div className="shrink-0">{footer}</div>}
-        </div>
+        {footer && <div className="shrink-0">{footer}</div>}
       </div>
     </div>
   );

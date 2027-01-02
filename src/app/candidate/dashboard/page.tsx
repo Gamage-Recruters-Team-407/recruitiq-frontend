@@ -13,12 +13,10 @@ import {
   CardTitle,
   useToast,
 } from "@/components/ui";
+import { UnifiedDashboardLayout } from "@/components/layouts/UnifiedDashboardLayout";
 import { authService } from "@/features/auth/services/authService";
 import { AuthUser, USER_ROLE_LABELS } from "@/features/auth/types";
-import {
-  clearAuthSession,
-  getStoredUser,
-} from "@/features/auth/utils/session";
+import { clearAuthSession, getStoredUser } from "@/features/auth/utils/session";
 
 const emptySubscribe = () => () => {};
 const getServerSnapshot = (): AuthUser | null => null;
@@ -29,7 +27,7 @@ export default function CandidateDashboardPage() {
   const user = useSyncExternalStore(
     emptySubscribe,
     getStoredUser,
-    getServerSnapshot
+    getServerSnapshot,
   );
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -47,7 +45,10 @@ export default function CandidateDashboardPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background p-6 md:p-10">
+    <UnifiedDashboardLayout
+      role="candidate"
+      className="bg-background p-6 md:p-10"
+    >
       <div className="mx-auto max-w-3xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -115,6 +116,6 @@ export default function CandidateDashboardPage() {
           )}
         </Card>
       </div>
-    </main>
+    </UnifiedDashboardLayout>
   );
 }

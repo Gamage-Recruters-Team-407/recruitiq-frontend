@@ -62,16 +62,16 @@ export function UnifiedDashboardLayout({
           />
           <aside
             style={{ backgroundColor: "#101D36" }}
-            className="relative z-50 flex h-full w-64 flex-col border-r border-white/10 p-3 text-white shadow-modal"
+            className="relative z-50 flex h-full w-64 shrink-0 flex-col border-r border-white/10 p-3.5 text-white shadow-modal"
           >
-            <div className="mb-3 flex h-12 items-center justify-between border-b border-white/10 px-1">
-              <div className="inline-flex items-center rounded-lg bg-white px-3 py-1.5 shadow-sm">
+            <div className="mb-4 flex h-12 shrink-0 items-center justify-between border-b border-white/10 px-1">
+              <Link href="/" className="inline-flex min-w-0 items-center">
                 <img
-                  src="/recruitiq-logo.png"
+                  src="/recruitiq-logo-on-video.png"
                   alt="RecruitIQ"
-                  className="h-5 w-auto object-contain"
+                  className="h-8 w-auto max-w-[180px] object-contain"
                 />
-              </div>
+              </Link>
               <button
                 type="button"
                 aria-label="Close navigation menu"
@@ -81,7 +81,8 @@ export function UnifiedDashboardLayout({
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            <nav className="space-y-1 overflow-y-auto text-xs">
+
+            <nav className="flex-1 space-y-2 overflow-y-auto text-xs">
               {flatItems.map((item) => {
                 const isActive =
                   pathname === item.href ||
@@ -92,15 +93,15 @@ export function UnifiedDashboardLayout({
                     href={item.href}
                     onClick={() => setMobileDrawerOpen(false)}
                     className={cn(
-                      "flex items-center justify-between rounded-lg px-2.5 py-2 font-medium",
+                      "flex items-center justify-between gap-2.5 rounded-xl px-3.5 py-2.5 font-medium transition-colors",
                       isActive
-                        ? "bg-[#2563EB] text-white"
-                        : "text-[#CBD5E1] hover:bg-white/10 hover:text-white",
+                        ? "border border-[#38BDF8]/25 bg-[#192D52] text-white"
+                        : "text-[#CBD5E1] hover:bg-white/[0.06] hover:text-white",
                     )}
                   >
                     <span className="truncate">{item.label}</span>
                     {item.badge !== undefined && (
-                      <span className="rounded-full bg-[#1E293B] px-1.5 py-0.5 text-[10px] text-[#CBD5E1]">
+                      <span className="rounded-full bg-[#1E293B] px-2 py-0.5 text-[10px] text-[#CBD5E1]">
                         {item.badge}
                       </span>
                     )}
