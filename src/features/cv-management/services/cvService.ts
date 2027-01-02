@@ -1,6 +1,7 @@
 import axios from "axios";
 import { getStoredAccessToken } from "@/features/auth/utils/session";
 import type { ApiResponse, CvDocument, CvListResult, CvStatus, UploadCvInput } from "../types/cv";
+import type { CvHistory, CvSnapshotDetail } from "../types/cvHistory";
 import type { CvReview, SaveReviewInput, SkillOption } from "../types/cvReview";
 import { CvApiError, toCvApiError } from "../utils/cvErrors";
 import { mockCvService } from "./mockCvService";
@@ -82,6 +83,17 @@ const realCvService = {
 
   // GET /api/cv/:id/download
   downloadCv: (id: string) => call(async () => (await api.get<Blob>(`/cv/${id}/download`, { responseType: "blob" })).data),
+
+  // GET /api/cv/:id/versions -> timeline + locked copies sent with applications
+  getCvHistory: (id: string) => call(async () => (await api.get<ApiResponse<CvHistory>>(`/cv/${id}/versions`)).data.data),
+
+  // GET /api/cv/snapshots/:id -> one locked copy (read-only)
+  getSnapshot: (snapshotId: string) =>
+    call(async () => (await api.get<ApiResponse<CvSnapshotDetail>>(`/cv/snapshots/${snapshotId}`)).data.data),
+
+  // GET /api/cv/snapshots/:id/preview -> the file exactly as it was sent
+  getSnapshotFile: (snapshotId: string) =>
+    call(async () => (await api.get<Blob>(`/cv/snapshots/${snapshotId}/preview`, { responseType: "blob" })).data),
 
   // GET /api/skills/search?q= -> Skill Taxonomy autocomplete (owned by DEV-10, confirm the path with them)
   searchSkills: (query: string): Promise<SkillOption[]> =>

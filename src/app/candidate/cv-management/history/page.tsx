@@ -1,9 +1,16 @@
-export default function Page() {
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { CvHistoryClient } from "@/features/cv-management/components/history/CvHistoryClient";
+
+export const metadata: Metadata = {
+  title: "CV version history | RecruitIQ",
+};
+
+// Reads ?id= (the CV version) from the URL, so it needs a Suspense boundary.
+export default function CvHistoryPage() {
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold capitalize">
-        history
-      </h1>
-    </main>
+    <Suspense fallback={null}>
+      <CvHistoryClient />
+    </Suspense>
   );
 }

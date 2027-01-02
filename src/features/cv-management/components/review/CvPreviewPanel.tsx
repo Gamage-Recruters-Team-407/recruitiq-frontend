@@ -12,19 +12,19 @@ interface CvPreviewPanelProps {
   fileType: CvFileType;
   page: number;
   bare?: boolean; // hide the header bar (when the page shows its own actions)
+  loadFile?: () => Promise<Blob>; // e.g. a locked copy's file; defaults to the CV's own file
 }
 
 // Shows the original CV next to the extracted data (SRS FR-CND-004).
 // The file is private, so it is fetched with the login token and shown from a local blob URL.
-export function CvPreviewPanel({ cvId, fileName, fileType, page, bare }: CvPreviewPanelProps) {
+export function CvPreviewPanel({ cvId, fileName, fileType, page, bare, loadFile }: CvPreviewPanelProps) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let objectUrl: string | null = null;
     let live = true;
-    cvService
-      .getCvFile(cvId)
+    (loadFile ? loadFile() : cvService.getCvFile(cvId))
       .then((blob) => {
         if (!live) return;
         objectUrl = URL.createObjectURL(blob);
@@ -35,6 +35,8 @@ export function CvPreviewPanel({ cvId, fileName, fileType, page, bare }: CvPrevi
       live = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
+    // loadFile is left out on purpose: the panel is remounted (key) when the file changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cvId]);
 
   return (

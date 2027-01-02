@@ -1,5 +1,6 @@
 // Fake backend for development. Used only when NEXT_PUBLIC_CV_MOCK=true.
 import type { CvDocument, CvListResult, CvStatus, UploadCvInput } from "../types/cv";
+import type { CvHistory, CvHistoryEvent, CvSnapshotDetail, CvSnapshotSummary } from "../types/cvHistory";
 import type { CvReview, ParsedProfile, SaveReviewInput, SkillOption } from "../types/cvReview";
 import { CvApiError } from "../utils/cvErrors";
 import { makeMockPdf } from "../utils/mockPdf";
@@ -136,7 +137,64 @@ function promoteNext(leavingId: string) {
   store.forEach((d) => (d.isPrimary = !!next && d.id === next.id));
 }
 
+// Sample applications that used the seeded CVs (jobs come from DEV-13 in the real system)
+const MOCK_APPS: Record<string, { jobTitle: string; companyName: string; ref: string; daysAgo: number }[]> = {
+  "mock-1": [{ jobTitle: "Associate Software Engineer", companyName: "Lanka Tech Solutions", ref: "APP-2026-009412", daysAgo: 6 }],
+  "mock-2": [
+    { jobTitle: "Frontend Developer", companyName: "Bluewave Digital", ref: "APP-2026-008833", daysAgo: 21 },
+    { jobTitle: "React Developer (Intern)", companyName: "Kandy Innovations", ref: "APP-2026-007105", daysAgo: 45 },
+  ],
+};
+
+function historyFor(doc: CvDocument): CvHistory {
+  const created = new Date(doc.createdAt).getTime();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const parsedAt = created + 60_000;
+  const verifiedAt = doc.parsingStatus === "VERIFIED" ? created + 2 * day : created + 4 * day;
+  const snapshots: CvSnapshotSummary[] = (MOCK_APPS[doc.id] ?? []).map((a, i) => ({
+    id: `snap-${doc.id}-${i + 1}`,
+    createdAt: at(a.daysAgo),
+    versionName: doc.versionName,
+    originalFileName: doc.originalFileName,
+    fileType: doc.fileType,
+    verifiedAt: iso(verifiedAt),
+    skillCount: 5 - i,
+    experienceCount: 2,
+    source: "APPLICATION",
+    application: { id: `app-${i + 1}`, reference: a.ref, jobTitle: a.jobTitle, companyName: a.companyName },
+  }));
+  const events: CvHistoryEvent[] = [
+    { type: "UPLOADED", at: doc.createdAt },
+    doc.parsingStatus === "FAILED" ? { type: "PARSE_FAILED", at: iso(parsedAt) } : { type: "PARSED", at: iso(parsedAt), confidence: doc.confidence },
+    ...(snapshots.length || doc.parsingStatus === "VERIFIED" ? [{ type: "VERIFIED" as const, at: iso(verifiedAt) }] : []),
+    ...(doc.parsingStatus === "PENDING_REVIEW" || doc.parsingStatus === "PARTIAL" ? [{ type: "DRAFT_SAVED" as const, at: iso(created + 5 * day) }] : []),
+    ...snapshots.map((s) => ({ type: "APPLIED" as const, at: s.createdAt, snapshotId: s.id, jobTitle: s.application?.jobTitle, companyName: s.application?.companyName })),
+  ];
+  events.sort((a, b) => b.at.localeCompare(a.at));
+  return { cv: clone(doc), events, snapshots, changedSinceLastSnapshot: doc.id === "mock-1" };
+}
+
 export const mockCvService = {
+  async getSnapshot(snapshotId: string): Promise<CvSnapshotDetail> {
+    await wait(350);
+    const cvId = snapshotId.replace(/^snap-/, "").replace(/-\d+$/, "");
+    const snap = historyFor(findDoc(cvId)).snapshots.find((x) => x.id === snapshotId);
+    if (!snap) throw new CvApiError("UNKNOWN", "We couldn't find this locked copy.", 404);
+    const profile = sampleProfile();
+    profile.skills = profile.skills.slice(0, snap.skillCount);
+    return { ...snap, cvDocumentId: cvId, profile };
+  },
+
+  async getSnapshotFile(snapshotId: string): Promise<Blob> {
+    const cvId = snapshotId.replace(/^snap-/, "").replace(/-\d+$/, "");
+    return mockCvService.getCvFile(cvId);
+  },
+
+  async getCvHistory(id: string): Promise<CvHistory> {
+    await wait(350);
+    return historyFor(findDoc(id));
+  },
+
   async listMyCvs(): Promise<CvListResult> {
     await wait(300);
     return { items: clone(active()), archived: clone(store.filter((d) => d.status === "ARCHIVED")), limit: LIMIT };
